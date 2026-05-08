@@ -1,6 +1,6 @@
 # CLI Architecture
 
-This document describes the proposed architecture for `WpfPilot.Cli`, the
+This document describes the implemented architecture for `WpfPilot.Cli`, the
 command line application that lets an LLM agent inspect and interact with a
 running WPF application through WpfPilot.
 
@@ -31,7 +31,7 @@ stream is stopped, the requested duration expires, or the client disconnects.
 
 ### `WpfPilot.Cli`
 
-New executable project. Responsibilities:
+Executable project. Responsibilities:
 
 - Parse command line arguments.
 - Resolve the target process.
@@ -118,15 +118,16 @@ Responsibilities:
 - Return process metadata used in every CLI response.
 - Optionally identify likely WPF processes for `processes --wpf-only`.
 
-Suggested output DTO:
+Implemented output DTO:
 
 ```csharp
-internal sealed record TargetInfo(
+public sealed record TargetInfo(
     int Pid,
     string ProcessName,
     string? MainWindowTitle,
     string Architecture,
-    string Framework);
+    string Framework,
+    bool IsWpfCandidate);
 ```
 
 ### `CliPipeName`
@@ -164,17 +165,17 @@ Responsibilities:
 
 Important: this class never owns the target process and never kills it.
 
-Suggested shape:
+Implemented shape:
 
 ```csharp
-internal sealed class CliAppSession : IDisposable
+public sealed class CliAppSession : ICliStreamingAppSession
 {
     public TargetInfo Target { get; }
     public string PipeName { get; }
 
     public static CliAppSession Attach(TargetSelector selector, CliAttachOptions options);
-    public Task<TResponse> SendAsync<TResponse>(object command, CancellationToken token);
-    public IAsyncEnumerable<StreamEnvelope> StreamAsync(StartSendingRequest request, CancellationToken token);
+    public dynamic Send(IReadOnlyDictionary<string, object> command, int timeoutMs);
+    public ICliStreamConnection StartStream(IReadOnlyDictionary<string, object> command, int timeoutMs);
 }
 ```
 
@@ -183,11 +184,11 @@ internal sealed class CliAppSession : IDisposable
 Options that affect connection and injection.
 
 ```csharp
-internal sealed class CliAttachOptions
+public sealed class CliAttachOptions
 {
-    public bool AllowInject { get; init; } = true;
-    public int TimeoutMs { get; init; } = 10000;
-    public string? PipeId { get; init; }
+    public bool AllowInject { get; }
+    public int TimeoutMs { get; }
+    public string? PipeId { get; }
 }
 ```
 

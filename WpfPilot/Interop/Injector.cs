@@ -28,14 +28,21 @@ internal static class Injector
 			UseShellExecute = false,
 			CreateNoWindow = true,
 			WindowStyle = ProcessWindowStyle.Hidden,
+			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			Verb = isElevated ? "runas" : "",
 		};
 
 		using var injector = Process.Start(processStartInfo);
+		var standardOutput = injector?.StandardOutput.ReadToEndAsync();
+		var standardError = injector?.StandardError.ReadToEndAsync();
 		injector?.WaitForExit();
+		var output = standardOutput?.GetAwaiter().GetResult();
+		var error = standardError?.GetAwaiter().GetResult();
 		if (injector?.ExitCode != 0)
-			throw new InvalidOperationException(injector?.StandardError.ReadToEnd());
+		{
+			throw new InvalidOperationException(string.Join(Environment.NewLine, new[] { error, output }));
+		}
 	}
 
 	internal static string BuildInjectorArguments(string pipeName, string dllRootDirectory, int processId, string? payloadStartupArguments = null)

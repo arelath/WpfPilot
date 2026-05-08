@@ -1,16 +1,20 @@
 namespace WpfPilot.Cli.Connection;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Threading.Tasks;
 using WpfPilot;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Targeting;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 
-public sealed class CliAppSession : ICliAppSession
+public sealed class CliAppSession : ICliStreamingAppSession
 {
 	private CliAppSession(
 		TargetInfo target,
@@ -66,6 +70,9 @@ public sealed class CliAppSession : ICliAppSession
 		}
 		catch (AggregateException ex)
 		{
+			if (TryGetCliAppSessionException(ex, out var sessionException))
+				throw sessionException;
+
 			throw new CliAppSessionException("pipe-failed", ex.GetBaseException().Message);
 		}
 
@@ -101,6 +108,36 @@ public sealed class CliAppSession : ICliAppSession
 		}
 		catch (AggregateException ex)
 		{
+			if (TryGetCliAppSessionException(ex, out var sessionException))
+				throw sessionException;
+
+			throw new CliAppSessionException("pipe-failed", ex.GetBaseException().Message);
+		}
+	}
+
+	public ICliStreamConnection StartStream(IReadOnlyDictionary<string, object> command, int timeoutMs)
+	{
+		if (Disposed)
+			throw new ObjectDisposedException(nameof(CliAppSession));
+
+		try
+		{
+			var pipe = CreateConnectedPipe();
+			return new CliStreamConnection(pipe, command, timeoutMs);
+		}
+		catch (Retry.RetryException ex)
+		{
+			throw new CliAppSessionException("pipe-failed", ex.Message);
+		}
+		catch (AggregateException ex) when (ex.GetBaseException() is TimeoutException timeoutException)
+		{
+			throw timeoutException;
+		}
+		catch (AggregateException ex)
+		{
+			if (TryGetCliAppSessionException(ex, out var sessionException))
+				throw sessionException;
+
 			throw new CliAppSessionException("pipe-failed", ex.GetBaseException().Message);
 		}
 	}
@@ -142,7 +179,7 @@ public sealed class CliAppSession : ICliAppSession
 						throw new Retry.RetryException("Reusable target pipe is not active and injection is disabled.");
 
 					WpfProcess.Refresh();
-					Injector.InjectAppDriver(WpfProcess, PipeName, DllRootDirectory, "mode=ReusableCli");
+					InjectReusablePayload();
 				},
 				ConnectTimeoutMs,
 				connectRetryCount: 2);
@@ -157,6 +194,43 @@ public sealed class CliAppSession : ICliAppSession
 		}
 	}
 
+	private NamedPipeClientStream CreateConnectedPipe()
+	{
+		NamedPipeClientStream? pipe = null;
+		try
+		{
+			Retry.With(() =>
+			{
+				Process.Refresh();
+				if (Process.HasExited)
+					throw new InvalidOperationException("App has exited.");
+
+				pipe?.Dispose();
+				pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
+				try
+				{
+					pipe.Connect(ConnectTimeoutMs);
+				}
+				catch (TimeoutException)
+				{
+					if (!Options.AllowInject)
+						throw new Retry.RetryException("Reusable target pipe is not active and injection is disabled.");
+
+					WpfProcess.Refresh();
+					InjectReusablePayload();
+					throw;
+				}
+			}, retryIntervalMs: 1, retryCount: 2);
+
+			return pipe!;
+		}
+		catch
+		{
+			pipe?.Dispose();
+			throw;
+		}
+	}
+
 	private static object? GetResponseValue(object response, string name)
 	{
 		if (response is IReadOnlyDictionary<string, object> dictionary &&
@@ -166,5 +240,164 @@ public sealed class CliAppSession : ICliAppSession
 		}
 
 		return WpfPilot.Utility.WpfUtility.PropInfo.GetPropertyValue(response, name);
+	}
+
+	private void InjectReusablePayload()
+	{
+		try
+		{
+			Injector.InjectAppDriver(WpfProcess, PipeName, DllRootDirectory, "mode=ReusableCli");
+		}
+		catch (NotImplementedException ex)
+		{
+			throw new CliAppSessionException("unsupported-target", ex.Message);
+		}
+		catch (Exception ex)
+		{
+			throw new CliAppSessionException("injection-failed", ex.Message);
+		}
+	}
+
+	private static bool TryGetCliAppSessionException(AggregateException exception, out CliAppSessionException sessionException)
+	{
+		sessionException = exception.Flatten().InnerExceptions.OfType<CliAppSessionException>().FirstOrDefault()!;
+		return sessionException is not null;
+	}
+
+	private sealed class CliStreamConnection : ICliStreamConnection
+	{
+		public CliStreamConnection(NamedPipeClientStream pipe, IReadOnlyDictionary<string, object> command, int timeoutMs)
+		{
+			Pipe = pipe ?? throw new ArgumentNullException(nameof(pipe));
+			Reader = new StreamReader(Pipe);
+			Writer = new StreamWriter(Pipe);
+			Send(command);
+			InitialResponse = ReadRequiredDirect(timeoutMs);
+			ReaderTask = Task.Run(ReadLoop);
+		}
+
+		public void Dispose()
+		{
+			Incoming.CompleteAdding();
+			Writer.Dispose();
+			Reader.Dispose();
+			Pipe.Dispose();
+			ReaderTask.Wait(100);
+		}
+
+		public dynamic? ReadNext(int timeoutMs)
+		{
+			var raw = ReadRaw(timeoutMs);
+			return raw is null ? null : MessagePacker.Unpack(raw);
+		}
+
+		public dynamic? Stop(string subscriptionId, int timeoutMs)
+		{
+			Send(CreateCommand(nameof(StopSendingCommand), subscriptionId));
+			var stopAt = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
+			while (DateTimeOffset.UtcNow < stopAt)
+			{
+				var remaining = Math.Max(1, (int) (stopAt - DateTimeOffset.UtcNow).TotalMilliseconds);
+				var response = ReadNext(remaining);
+				if (response is null || WpfPilot.Utility.WpfUtility.PropInfo.HasProperty(response, "Status"))
+					return response;
+			}
+
+			throw new TimeoutException("The operation has timed out.");
+		}
+
+		public dynamic InitialResponse { get; }
+
+		private void Send(IReadOnlyDictionary<string, object> command)
+		{
+			Writer.Write(MessagePacker.Pack(command));
+			Writer.Write('\n');
+			Writer.Flush();
+		}
+
+		private dynamic ReadRequired(int timeoutMs)
+		{
+			var raw = ReadRaw(timeoutMs);
+			if (raw == null)
+				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
+
+			var response = MessagePacker.Unpack(raw);
+			if (WpfPilot.Utility.WpfUtility.PropInfo.HasProperty(response, "Error"))
+				throw new InvalidOperationException($"An error response was received from the app.\n{response.Error}");
+
+			return response;
+		}
+
+		private dynamic ReadRequiredDirect(int timeoutMs)
+		{
+			var raw = ReadRawDirect(timeoutMs);
+			if (raw == null)
+				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
+
+			var response = MessagePacker.Unpack(raw);
+			if (WpfPilot.Utility.WpfUtility.PropInfo.HasProperty(response, "Error"))
+				throw new InvalidOperationException($"An error response was received from the app.\n{response.Error}");
+
+			return response;
+		}
+
+		private string? ReadRaw(int timeoutMs)
+		{
+			if (Incoming.TryTake(out var raw, timeoutMs))
+				return raw;
+
+			if (Incoming.IsCompleted)
+				return null;
+
+			throw new TimeoutException("The operation has timed out.");
+		}
+
+		private string? ReadRawDirect(int timeoutMs)
+		{
+			var readTask = Reader.ReadLineAsync();
+			var completedTask = Task.WhenAny(readTask, Task.Delay(timeoutMs)).ConfigureAwait(false).GetAwaiter().GetResult();
+			if (completedTask == readTask)
+				return readTask.ConfigureAwait(false).GetAwaiter().GetResult();
+
+			throw new TimeoutException("The operation has timed out.");
+		}
+
+		private void ReadLoop()
+		{
+			try
+			{
+				string? raw;
+				while ((raw = Reader.ReadLine()) is not null)
+					Incoming.Add(raw);
+			}
+			catch (ObjectDisposedException)
+			{
+			}
+			catch (IOException)
+			{
+			}
+			catch (InvalidOperationException)
+			{
+			}
+			finally
+			{
+				Incoming.CompleteAdding();
+			}
+		}
+
+		private static Dictionary<string, object> CreateCommand(string kind, string subscriptionId)
+		{
+			return new Dictionary<string, object>
+			{
+				["Kind"] = kind,
+				["SubscriptionId"] = subscriptionId,
+			};
+		}
+
+		private NamedPipeClientStream Pipe { get; }
+		private StreamReader Reader { get; }
+		private StreamWriter Writer { get; }
+		private BlockingCollection<string> Incoming { get; } = new BlockingCollection<string>();
+		private Task ReaderTask { get; }
 	}
 }

@@ -6,6 +6,9 @@
     <RootNamespace>WpfPilot.Cli</RootNamespace>
     <AssemblyName>WpfPilot.Cli</AssemblyName>
     <IsPackable>false</IsPackable>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishDir>$(MSBuildThisFileDirectory)..\artifacts\WpfPilot.Cli\$(Configuration)\</PublishDir>
   </PropertyGroup>
 
   <ItemGroup>

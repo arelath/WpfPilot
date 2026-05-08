@@ -9,14 +9,30 @@ using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
 
-internal static class ScreenshotCommand
+	internal static class ScreenshotCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
 		string format = PropInfo.GetPropertyValue(command.Value, "Format") ?? throw new ArgumentNullException("Missing Format property.");
 		string? targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") as string;
+		var base64Screenshot = CaptureBase64Screenshot(targetIdString, format, appRoot);
 
-		string? base64Screenshot = null;
+		if (string.IsNullOrEmpty(base64Screenshot))
+		{
+			if (!string.IsNullOrEmpty(targetIdString))
+			{
+				command.Respond(new { Value = "StaleElement" });
+				return;
+			}
+
+			throw new InvalidOperationException("Failed to take a screenshot.");
+		}
+
+		command.Respond(new { Base64Screenshot = base64Screenshot });
+	}
+
+	internal static string? CaptureBase64Screenshot(string? targetIdString, string format, TreeItem appRoot)
+	{
 		if (targetIdString != null)
 		{
 			if (!Guid.TryParse(targetIdString, out var targetId))
@@ -25,8 +41,7 @@ internal static class ScreenshotCommand
 			var target = TreeItem.GetTarget(appRoot, targetId);
 			if (target is null)
 			{
-				command.Respond(new { Value = "StaleElement" });
-				return;
+				return null;
 			}
 
 			var uiElement = target as UIElement;
@@ -42,17 +57,12 @@ internal static class ScreenshotCommand
 			if (uiElement is null)
 				throw new InvalidOperationException("Screenshots are only supported on `UIElement`s.");
 
-			base64Screenshot = Base64Screenshot(uiElement, format);
+			return Base64Screenshot(uiElement, format);
 		}
 		else
 		{
-			base64Screenshot = Base64Screenshot(Application.Current.MainWindow, format);
+			return Base64Screenshot(Application.Current.MainWindow, format);
 		}
-
-		if (string.IsNullOrEmpty(base64Screenshot))
-			throw new InvalidOperationException("Failed to take a screenshot.");
-
-		command.Respond(new { Base64Screenshot = base64Screenshot });
 	}
 
 	private static UIElement? FindBestCandidate(DependencyObject item)

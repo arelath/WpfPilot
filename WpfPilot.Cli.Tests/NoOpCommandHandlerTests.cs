@@ -8,22 +8,6 @@ using NUnit.Framework;
 [TestFixture]
 public sealed class NoOpCommandHandlerTests
 {
-	[TestCase("stream visual-tree --pid 123", "stream visual-tree")]
-	[TestCase("stream visual-tree-delta --pid 123", "stream visual-tree-delta")]
-	[TestCase("stream screenshot --pid 123", "stream screenshot")]
-	[TestCase("stream event-log --pid 123", "stream event-log")]
-	public void PlannedCommandsReturnStableNotImplementedEnvelope(string commandLine, string expectedCommand)
-	{
-		var result = RunProgram(commandLine);
-
-		Assert.AreEqual(9, result.ExitCode);
-		using var json = JsonDocument.Parse(result.Output);
-		Assert.False(json.RootElement.GetProperty("ok").GetBoolean());
-		Assert.AreEqual(expectedCommand, json.RootElement.GetProperty("command").GetString());
-		Assert.AreEqual("not-implemented", json.RootElement.GetProperty("error").GetProperty("code").GetString());
-		StringAssert.DoesNotContain("Exception", result.Output);
-	}
-
 	[Test]
 	public void AppAttachingCommandsRequireExactlyOneTargetSelector()
 	{

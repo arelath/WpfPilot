@@ -59,6 +59,9 @@ internal sealed class NamedPipeServer : IDisposable
 		public dynamic Value { get; set; }
 		public Action<dynamic> Respond { get; set; }
 		public Func<bool> CheckHasResponded { get; set; }
+		public string? ConnectionId { get; set; }
+		public Action? HoldConnectionOpen { get; set; }
+		public Func<dynamic, bool>? TrySend { get; set; }
 	}
 
 	private NamedPipeServerStream Pipe { get; }

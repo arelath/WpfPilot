@@ -55,9 +55,32 @@ internal sealed class ReusablePipeSession
 
 	public StreamSubscription StartSubscription(string kind)
 	{
-		var subscription = new StreamSubscription(Guid.NewGuid().ToString("N"), kind);
+		return StartSubscription(kind, connectionId: null, tryWrite: null, intervalMs: 1_000, propertyNames: new string[0], format: "png", targetId: null);
+	}
+
+	public StreamSubscription StartSubscription(
+		string kind,
+		string? connectionId,
+		Func<object, bool>? tryWrite,
+		int intervalMs,
+		IEnumerable<string> propertyNames,
+		string format,
+		string? targetId)
+	{
+		var subscriptionId = Guid.NewGuid().ToString("N");
+		var subscription = CreateSubscription(subscriptionId, kind, connectionId, tryWrite, intervalMs, propertyNames, format, targetId);
 		lock (Subscriptions)
 			Subscriptions[subscription.SubscriptionId] = subscription;
+
+		subscription.Start();
+		if (subscription.Completion is not null)
+		{
+			subscription.Completion.ContinueWith(_ =>
+			{
+				lock (Subscriptions)
+					Subscriptions.Remove(subscription.SubscriptionId);
+			});
+		}
 
 		return subscription;
 	}
@@ -65,18 +88,66 @@ internal sealed class ReusablePipeSession
 	public bool StopSubscription(string subscriptionId)
 	{
 		lock (Subscriptions)
-			return Subscriptions.Remove(subscriptionId);
+		{
+			if (!Subscriptions.TryGetValue(subscriptionId, out var subscription))
+				return false;
+
+			Subscriptions.Remove(subscriptionId);
+			subscription.Stop();
+			return true;
+		}
+	}
+
+	public void StopSubscriptionsForConnection(string connectionId)
+	{
+		if (string.IsNullOrEmpty(connectionId))
+			return;
+
+		StreamSubscription[] subscriptions;
+		lock (Subscriptions)
+		{
+			subscriptions = Subscriptions.Values
+				.Where(x => string.Equals(x.ConnectionId, connectionId, StringComparison.Ordinal))
+				.ToArray();
+
+			foreach (var subscription in subscriptions)
+				Subscriptions.Remove(subscription.SubscriptionId);
+		}
+
+		foreach (var subscription in subscriptions)
+			subscription.Stop();
 	}
 
 	private Action<ReusablePipeSession> RunCommandLoop { get; }
 	private Dictionary<string, StreamSubscription> Subscriptions { get; } = new Dictionary<string, StreamSubscription>();
 	private int Started;
 
+	private static StreamSubscription CreateSubscription(
+		string subscriptionId,
+		string kind,
+		string? connectionId,
+		Func<object, bool>? tryWrite,
+		int intervalMs,
+		IEnumerable<string> propertyNames,
+		string format,
+		string? targetId)
+	{
+		return kind switch
+		{
+			"visual-tree" => new VisualTreeStreamSubscription(subscriptionId, kind, connectionId, intervalMs, propertyNames, tryWrite),
+			"visual-tree-delta" => new VisualTreeStreamSubscription(subscriptionId, kind, connectionId, intervalMs, propertyNames, tryWrite),
+			"screenshot" => new ScreenshotStreamSubscription(subscriptionId, kind, connectionId, intervalMs, format, targetId, tryWrite),
+			"event-log" => new EventLogStreamSubscription(subscriptionId, kind, connectionId, intervalMs, tryWrite),
+			_ => throw new InvalidOperationException($"Unsupported stream kind: {kind}"),
+		};
+	}
+
 	private static void RunReusableCommandLoop(ReusablePipeSession session)
 	{
 		Log.Info($"Processing reusable CLI commands using pipe `{session.PipeName}`");
 
 		using var channel = new ReusableNamedPipeServer(session.PipeName);
+		channel.ClientDisconnected += session.StopSubscriptionsForConnection;
 		while (true)
 		{
 			NamedPipeServer.Command? command = null;

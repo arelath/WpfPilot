@@ -14,7 +14,7 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 	public void Dispose()
 	{
 		IsDisposed = true;
-		ActivePipe?.Dispose();
+		CloseActivePipe(clientDisconnected: true);
 	}
 
 	public NamedPipeServer.Command? WaitForNextCommand()
@@ -22,11 +22,9 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 		if (IsDisposed)
 			throw new ObjectDisposedException(nameof(ReusableNamedPipeServer));
 
-		var pipe = CreatePipe();
-		ActivePipe = pipe;
-		pipe.WaitForConnection();
+		var pipe = GetConnectedPipe();
+		var reader = ActiveReader ?? throw new InvalidOperationException("The reusable pipe reader was not initialized.");
 
-		var reader = new StreamReader(pipe);
 		string? clientCommandString;
 		try
 		{
@@ -34,24 +32,34 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 		}
 		catch (IOException)
 		{
-			DisconnectedClientCount++;
-			ClosePipe(pipe);
+			HandleDisconnectedClient(pipe);
+			return null;
+		}
+		catch (ObjectDisposedException)
+		{
+			HandleDisconnectedClient(pipe);
 			return null;
 		}
 
 		if (clientCommandString == null)
 		{
-			DisconnectedClientCount++;
-			ClosePipe(pipe);
+			HandleDisconnectedClient(pipe);
 			return null;
 		}
 
 		ReceivedCommandCount++;
 		var hasResponded = false;
+		var keepConnectionOpen = false;
+		var connectionId = ActiveConnectionId;
 
 		bool CheckHasResponded()
 		{
 			return hasResponded;
+		}
+
+		void HoldConnectionOpen()
+		{
+			keepConnectionOpen = true;
 		}
 
 		void Respond(dynamic response)
@@ -59,13 +67,33 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			if (hasResponded)
 				return;
 
-			var writer = new StreamWriter(pipe);
-			var packedResponse = MessagePacker.Pack(response);
-			writer.Write(packedResponse);
-			writer.Write('\n');
-			writer.Flush();
+			TrySend(response);
 			hasResponded = true;
-			ClosePipe(pipe);
+			if (!keepConnectionOpen)
+				ClosePipe(pipe, clientDisconnected: false);
+		}
+
+		bool TrySend(dynamic response)
+		{
+			var writer = ActiveWriter;
+			var writeLock = ActiveWriteLock;
+			if (writer is null || writeLock is null || !ReferenceEquals(ActivePipe, pipe))
+				return false;
+
+			try
+			{
+				return writeLock.TryWrite(writer, response);
+			}
+			catch (IOException)
+			{
+				HandleDisconnectedClient(pipe);
+				return false;
+			}
+			catch (ObjectDisposedException)
+			{
+				HandleDisconnectedClient(pipe);
+				return false;
+			}
 		}
 
 		return new NamedPipeServer.Command
@@ -73,8 +101,13 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			Value = MessagePacker.Unpack(clientCommandString),
 			Respond = Respond,
 			CheckHasResponded = CheckHasResponded,
+			ConnectionId = connectionId,
+			HoldConnectionOpen = HoldConnectionOpen,
+			TrySend = TrySend,
 		};
 	}
+
+	public event Action<string>? ClientDisconnected;
 
 	private NamedPipeServerStream CreatePipe()
 	{
@@ -85,16 +118,80 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			transmissionMode: PipeTransmissionMode.Message);
 	}
 
-	private void ClosePipe(NamedPipeServerStream pipe)
+	private NamedPipeServerStream GetConnectedPipe()
 	{
+		if (ActivePipe is not null && ActivePipe.IsConnected)
+			return ActivePipe;
+
+		var pipe = CreatePipe();
+		ActivePipe = pipe;
+		ActiveReader = new StreamReader(pipe);
+		ActiveWriter = new StreamWriter(pipe);
+		ActiveWriteLock = new StreamWriteLock();
+		ActiveConnectionId = Guid.NewGuid().ToString("N");
+		pipe.WaitForConnection();
+		return pipe;
+	}
+
+	private void HandleDisconnectedClient(NamedPipeServerStream pipe)
+	{
+		DisconnectedClientCount++;
+		ClosePipe(pipe, clientDisconnected: true);
+	}
+
+	private void CloseActivePipe(bool clientDisconnected)
+	{
+		if (ActivePipe is not null)
+			ClosePipe(ActivePipe, clientDisconnected);
+	}
+
+	private void ClosePipe(NamedPipeServerStream pipe, bool clientDisconnected)
+	{
+		var connectionId = ActiveConnectionId;
+		var reader = ActiveReader;
+		var writer = ActiveWriter;
 		if (ReferenceEquals(ActivePipe, pipe))
+		{
 			ActivePipe = null;
+			ActiveReader = null;
+			ActiveWriter = null;
+			ActiveWriteLock = null;
+			ActiveConnectionId = null;
+		}
+
+		try
+		{
+			writer?.Dispose();
+		}
+		catch (ObjectDisposedException)
+		{
+		}
+		catch (IOException)
+		{
+		}
+
+		try
+		{
+			reader?.Dispose();
+		}
+		catch (ObjectDisposedException)
+		{
+		}
+		catch (IOException)
+		{
+		}
 
 		pipe.Dispose();
+		if (clientDisconnected && !string.IsNullOrEmpty(connectionId))
+			ClientDisconnected?.Invoke(connectionId);
 	}
 
 	private string PipeName { get; }
 	private NamedPipeServerStream? ActivePipe { get; set; }
+	private StreamReader? ActiveReader { get; set; }
+	private StreamWriter? ActiveWriter { get; set; }
+	private StreamWriteLock? ActiveWriteLock { get; set; }
+	private string? ActiveConnectionId { get; set; }
 	private bool IsDisposed { get; set; }
 	public int ReceivedCommandCount { get; private set; }
 	public int DisconnectedClientCount { get; private set; }

@@ -13,7 +13,7 @@ internal static class PipeStatusCommand
 			IsReusable = session is not null,
 			IsBusy = session?.IsBusy ?? false,
 			IsSending = session?.ActiveSubscriptions.Count > 0,
-			ActiveSubscriptions = session?.ActiveSubscriptions.Select(x => new { x.SubscriptionId, x.Kind }).ToArray() ?? new object[0],
+			ActiveSubscriptions = session?.ActiveSubscriptions.Select(x => new { x.SubscriptionId, x.Kind, x.ConnectionId, x.MessageCount }).ToArray() ?? new object[0],
 			TotalCommandsHandled = session?.TotalCommandsHandled ?? 0,
 			IdleMode = "waiting-for-client-or-command",
 		});

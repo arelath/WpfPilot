@@ -1,15 +1,14 @@
 # CLI Design
 
-This document proposes a CLI for WpfPilot that an LLM agent can call to inspect
-and optionally interact with a running WPF application. The CLI should run one
-command, print a machine-readable response, and exit. The target application
-must continue running after the CLI exits.
+This document describes the implemented WpfPilot CLI that an LLM agent can call
+to inspect and optionally interact with a running WPF application. Normal
+commands run once, print a machine-readable response, and exit. The target
+application continues running after the CLI exits.
 
 Working name: `WpfPilot.Cli.exe`
 
-See [Architecture](Architecture.md) for the proposed CLI classes and the
-required WpfPilot changes.
-See [Milestones](Milestones.md) for the implementation plan.
+See [Architecture](Architecture.md) for the implemented CLI classes and WpfPilot
+changes. See [Milestones](Milestones.md) for the completion checklist.
 
 ## Goals
 
@@ -209,10 +208,25 @@ Common options:
 --no-inject              Fail if the reusable target pipe is not already active
 --pipe-id <name>         Optional custom pipe identity, defaults to pid-based
 --allow-actions          Required by mutating commands when configured in strict mode
+--allow-arbitrary-invoke Required for advanced invoke payloads
+--after none|target|tree Action response snapshot preference
 ```
 
 The CLI should write the primary response to stdout. Diagnostics and verbose
 logs should go to stderr so agents can parse stdout safely.
+
+## Build Artifact
+
+`WpfPilot.Cli` is built by the solution and published intentionally as a
+framework-dependent artifact:
+
+```powershell
+dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --output .\artifacts\WpfPilot.Cli\Release\
+```
+
+The published folder contains `WpfPilot.Cli.exe`, runtime configuration,
+dependencies, and WpfPilot injector resources. The library NuGet package remains
+focused on `WpfPilot`; the CLI artifact is produced separately.
 
 ## JSON Envelope
 
@@ -410,7 +424,7 @@ Usage:
 
 ```powershell
 WpfPilot.Cli.exe stream visual-tree --pid 1234 --interval-ms 1000 --duration-ms 10000
-WpfPilot.Cli.exe stream screenshot --pid 1234 --format png --interval-ms 2000
+WpfPilot.Cli.exe stream screenshot --pid 1234 --image-format png --interval-ms 2000
 ```
 
 Options:
@@ -421,7 +435,7 @@ visual-tree|visual-tree-delta|screenshot|event-log
 --duration-ms <int>      Optional. Stop automatically after this duration.
 --props <csv>            Properties for visual-tree streams.
 --target-id <guid>       Optional target for screenshots or scoped streams.
---format png|jpg|bmp     Screenshot format.
+--image-format png|jpg|jpeg|bmp|gif
 ```
 
 Expected first response:
@@ -728,16 +742,14 @@ property discovery should use a later `DescribeTargetCommand`.
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe props --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a43000 --values Name,Content,IsVisible
+WpfPilot.Cli.exe props --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a43000 --props Name,Content,IsVisible
 ```
 
 Options:
 
 ```text
 --target-id <guid>       Required.
---values <csv>           Include values for selected property names.
---values default         Include the compact agent property set.
---values wpfpilot        Include WpfPilot's default property set.
+--props <csv>            Include selected property names.
 ```
 
 Expected response:
@@ -833,14 +845,14 @@ Captures the main window or a specific node. This is read-only and reuses
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe screenshot --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a43000 --format png --out .\button.png
+WpfPilot.Cli.exe screenshot --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a43000 --image-format png --out .\button.png
 ```
 
 Options:
 
 ```text
 --target-id <guid>       Optional. If omitted, capture the main window.
---format png|jpg|jpeg|bmp|gif
+--image-format png|jpg|jpeg|bmp|gif
 --out <path>             Write image bytes to this path.
 --base64                 Return image bytes in JSON instead of writing a file.
 ```
@@ -1026,15 +1038,14 @@ Usage:
 
 ```powershell
 WpfPilot.Cli.exe click --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a43000
-WpfPilot.Cli.exe click --pid 1234 --name HelloWorldButton --button left --after target
-WpfPilot.Cli.exe click --pid 1234 --text "Menu Header" --double
+WpfPilot.Cli.exe click --pid 1234 --target-id <id> --button Left --after target
 ```
 
 Options:
 
 ```text
 --button left|right      Default: left.
---double                 Raise a double-click event.
+--button Left|Right      Mouse button to click.
 --after none|target|tree Default: none.
 ```
 
@@ -1083,7 +1094,7 @@ Moves keyboard focus to an element. This mirrors `Element.Focus`.
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe focus --pid 1234 --name TextBox1 --after target
+WpfPilot.Cli.exe focus --pid 1234 --target-id <id> --after target
 ```
 
 Expected response:
@@ -1129,15 +1140,14 @@ window.
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe type --pid 1234 --name TextBox1 --text "Hello world"
-WpfPilot.Cli.exe type --pid 1234 --mode physical --text "C:\temp\file.txt"
+WpfPilot.Cli.exe type --pid 1234 --target-id <id> --text "Hello world"
 ```
 
 Options:
 
 ```text
 --text <text>            Required.
---mode element|physical  Default: element when a target is provided.
+--target-id <id>         Optional target to focus before typing.
 --target-id <guid>       Required for element mode unless selector filters are used.
 --clear-first            Set Text="" before typing when supported.
 --after none|target|tree Default: target.
@@ -1242,8 +1252,7 @@ Sets a CLR property on an element. This mirrors `Element.SetProperty`.
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe set --pid 1234 --name TextBox1 --property Text --value "New value" --after target
-WpfPilot.Cli.exe set --pid 1234 --name MainCheckbox --property IsChecked --json-value true
+WpfPilot.Cli.exe set --pid 1234 --target-id <id> --property Text --value "New value" --after target
 ```
 
 Options:
@@ -1251,7 +1260,7 @@ Options:
 ```text
 --property <name>        Required.
 --value <text>           String value.
---json-value <json>      Typed JSON scalar or object.
+--value <text>           String value to assign.
 --after none|target|tree Default: target.
 ```
 
@@ -1306,8 +1315,8 @@ expression JSON from the command line.
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe raise --pid 1234 --name HelloWorldButton --event ButtonBase.Click
-WpfPilot.Cli.exe raise --pid 1234 --name HelloWorldButton --event UIElement.MouseDoubleClick
+WpfPilot.Cli.exe raise --pid 1234 --target-id <id> --event Click
+WpfPilot.Cli.exe raise --pid 1234 --target-id <id> --event MouseDoubleClick
 ```
 
 Expected response:
@@ -1326,7 +1335,7 @@ Expected response:
   },
   "data": {
     "action": "raise",
-    "event": "ButtonBase.Click",
+    "event": "Click",
     "resolvedTarget": {
       "targetId": "6f0cc4c7-c9bd-45a3-9f0f-10d553a43000",
       "typeName": "Button"
@@ -1349,13 +1358,13 @@ Recommended safe form:
 
 ```powershell
 WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --operation BringIntoView
-WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --operation SelectAllText
+WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --operation Focus
 ```
 
 Advanced form:
 
 ```powershell
-WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --expression-file .\invoke.json --allow-arbitrary-invoke
+WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --code "<advanced-payload>" --allow-arbitrary-invoke
 ```
 
 Expected response:
@@ -1413,7 +1422,7 @@ The CLI should reuse existing command handlers wherever possible:
 - `GetVisualTreeCommand`: `tree`, `find`, `node`, `selectors`, `wait`.
 - `ScreenshotCommand`: `screenshot`.
 - `ClickCommand`: `click --button left|right`.
-- `RaiseEventCommand`: `click --double` and `raise`.
+- `KnownRoutedEventCommand`: `raise`.
 - `SetPropertyCommand`: `set`.
 - `InvokeCommand`: `focus`, selected `invoke` operations, and some element-mode
   `type` implementations.
@@ -1666,7 +1675,7 @@ high-level element API.
 
    ```powershell
    WpfPilot.Cli.exe click --pid 1234 --target-id <id> --after target --pretty
-   WpfPilot.Cli.exe type --pid 1234 --name TextBox1 --text "hello" --pretty
+   WpfPilot.Cli.exe type --pid 1234 --target-id <id> --text "hello" --pretty
    WpfPilot.Cli.exe key --pid 1234 --keys Tab,Enter --pretty
    ```
 

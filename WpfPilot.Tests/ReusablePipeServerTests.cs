@@ -39,6 +39,8 @@ public sealed class ReusablePipeServerTests
 	{
 		var pipeName = CreatePipeName();
 		using var server = new ReusableNamedPipeServer(pipeName);
+		string? disconnectedConnectionId = null;
+		server.ClientDisconnected += connectionId => disconnectedConnectionId = connectionId;
 
 		var commandTask = Task.Run(() => server.WaitForNextCommand());
 		using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
@@ -49,6 +51,7 @@ public sealed class ReusablePipeServerTests
 		var command = await commandTask;
 
 		Assert.IsNull(command);
+		Assert.IsNotNull(disconnectedConnectionId);
 	}
 
 	[Test]

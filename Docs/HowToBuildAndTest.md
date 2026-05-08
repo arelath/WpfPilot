@@ -42,7 +42,24 @@ msbuild .\WpfPilot.sln /t:Build /p:Configuration=Release /p:Platform=x86 /m /v:m
 
 Build output is written under `bin/`, `WpfPilot/bin/<Configuration>/`,
 `WpfPilot.Tests/bin/`, and `WpfPilot.ExampleApp/bin/`. The `WpfPilot` project
-also generates `.nupkg` and `.snupkg` files during the build.
+also generates `.nupkg` and `.snupkg` files during the build. The CLI project
+builds as part of the solution under `bin/<Configuration>/net8.0-windows/`.
+
+## Publish The CLI
+
+The CLI is intentionally published as a framework-dependent artifact, not packed
+into the `WpfPilot` NuGet package. From the repository root:
+
+```powershell
+dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --output .\artifacts\WpfPilot.Cli\Release\
+```
+
+The published folder includes `WpfPilot.Cli.exe`, its runtime config, managed
+dependencies, and WpfPilot injector resources. A quick artifact smoke test is:
+
+```powershell
+.\artifacts\WpfPilot.Cli\Release\WpfPilot.Cli.exe processes --name unlikely-wpfpilot-process-name
+```
 
 ## Test
 
@@ -84,6 +101,12 @@ Do not run all target frameworks in one `dotnet test` invocation. Some tests use
 shared named pipe names, so parallel target-framework runs can collide with each
 other.
 
+Run the CLI test project separately:
+
+```powershell
+dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Release --no-build --no-restore
+```
+
 A PowerShell loop is convenient once the required runtimes are installed:
 
 ```powershell
@@ -124,10 +147,30 @@ for Visual Studio or call the executable from the Visual Studio
 
 ## Verified Locally
 
+Final CLI implementation verification on May 8, 2026:
+
+```powershell
+msbuild .\WpfPilot.sln /t:Build /p:Configuration=Release /p:Platform=x86 /m /v:minimal
+dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Release --no-build --no-restore
+dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Release --framework net8.0-windows -p:Platform=x86 --no-build --no-restore
+dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Release --framework net8.0-windows -p:Platform=x86 --no-build --no-restore --filter "FullyQualifiedName~ProtocolCommandTests|FullyQualifiedName~ReusablePipeSessionTests|FullyQualifiedName~StreamingCommandTests|FullyQualifiedName~ReusablePipeServerTests|FullyQualifiedName~InjectorArgumentTests|FullyQualifiedName~VisualTreeSnapshotTests"
+dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --no-restore --output .\artifacts\WpfPilot.Cli\Release\ /v:minimal
+.\artifacts\WpfPilot.Cli\Release\WpfPilot.Cli.exe processes --name unlikely-wpfpilot-process-name
+```
+
+The full WpfPilot `net8.0-windows` Release x86 suite passed, followed by the
+focused protocol/streaming subset used while iterating on the reusable CLI
+payload work. The older multi-framework Debug x64 layout is documented below.
+
 The following commands passed while writing this document:
 
 ```powershell
 .\build.ps1 build
+msbuild .\WpfPilot.sln /t:Build /p:Configuration=Release /p:Platform=x86 /m /v:minimal
+dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Release --no-build --no-restore
+dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Release --framework net8.0-windows -p:Platform=x86 --no-build --no-restore --filter "FullyQualifiedName~ProtocolCommandTests|FullyQualifiedName~ReusablePipeSessionTests|FullyQualifiedName~StreamingCommandTests|FullyQualifiedName~ReusablePipeServerTests|FullyQualifiedName~InjectorArgumentTests"
+dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --no-restore --output .\artifacts\WpfPilot.Cli\Release\ /v:minimal
+.\artifacts\WpfPilot.Cli\Release\WpfPilot.Cli.exe processes --name unlikely-wpfpilot-process-name
 .\build.ps1 build --configuration Debug --platform x86
 .\build.ps1 build --configuration Debug --platform x64
 dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Debug --framework net9.0-windows -p:Platform=x64 --no-build --no-restore -- RunConfiguration.DisableParallelization=true

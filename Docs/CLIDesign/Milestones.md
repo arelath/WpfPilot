@@ -359,7 +359,7 @@ Tasks:
   - Tests: add `StreamingCommandTests.cs` for start, stop, duplicate stop,
     unknown subscription, and status reporting in `PipeStatusCommand`.
 
-- [ ] Implement stream production and write serialization.
+- [x] Implement stream production and write serialization.
   - Do: run stream work on cancellable background tasks; cancel on stop and
     client disconnect; serialize all pipe writes so command responses and stream
     messages never interleave.
@@ -370,7 +370,7 @@ Tasks:
     ordering, no orphan background tasks, and no idle visual tree/screenshot
     work after cancellation.
 
-- [ ] Implement CLI `stream` command behavior.
+- [x] Implement CLI `stream` command behavior.
   - Do: send `StartSendingCommand`, print the initial success envelope, read
     stream envelopes until Ctrl+C or `--duration-ms`, then send
     `StopSendingCommand` when possible. Support `visual-tree`,
@@ -390,7 +390,7 @@ suite.
 
 Tasks:
 
-- [ ] Add end-to-end CLI workflow coverage.
+- [x] Add end-to-end CLI workflow coverage.
   - Do: run the built CLI against `WpfPilot.ExampleApp` through the expected
     agent workflow: `processes`, `ping`, `tree`, `find`, `node`, `selectors`,
     `click`, `type`, `key`, and `pipe status`.
@@ -400,7 +400,7 @@ Tasks:
     reuse the same pipe, no unnecessary reinjection occurs, and failures return
     documented errors.
 
-- [ ] Harden failure handling and diagnostics.
+- [x] Harden failure handling and diagnostics.
   - Do: cover target not found, ambiguous target, unsupported target, injection
     failed, pipe failed, pipe busy, command timeout, target exited,
     stale-target, no-match, invalid arguments, and unexpected exceptions.
@@ -409,7 +409,7 @@ Tasks:
   - Tests: add negative-path tests for every documented error and exit code;
     verify stdout remains parseable JSON and debug traces go to stderr.
 
-- [ ] Package or publish the CLI intentionally.
+- [x] Package or publish the CLI intentionally.
   - Do: decide whether the CLI ships in the NuGet package, build artifacts, or
     both; include the executable, dependencies, and any runtime config needed
     for supported target frameworks.
@@ -418,7 +418,7 @@ Tasks:
   - Tests: run package/build verification and, if packaged, install/use the
     generated package or artifact in an isolated output folder.
 
-- [ ] Update documentation to match the implementation.
+- [x] Update documentation to match the implementation.
   - Do: refresh command examples, output envelopes, exit codes, troubleshooting,
     project structure, architecture names, and this milestone checklist. Remove
     design-only notes that no longer match code.
@@ -429,7 +429,7 @@ Tasks:
     or test commands changed.
   - Tests: documentation review plus command-help snapshots where useful.
 
-- [ ] Run and record final verification.
+- [x] Run and record final verification.
   - Do: run the full supported build and test matrix, including existing
     WpfPilot tests, CLI unit tests, CLI integration tests, and package checks.
   - Files: update verification notes in docs or release notes as appropriate.

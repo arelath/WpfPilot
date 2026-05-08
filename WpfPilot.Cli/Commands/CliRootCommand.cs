@@ -16,6 +16,7 @@ public static class CliRootCommand
 		var selectorsOptions = CreateSelectorsOptions();
 		var screenshotOptions = CreateScreenshotOptions();
 		var waitOptions = CreateWaitOptions();
+		var streamOptions = CreateStreamOptions();
 		var clickOptions = CreateClickOptions();
 		var focusOptions = CreateFocusOptions();
 		var typeOptions = CreateTypeOptions();
@@ -33,11 +34,11 @@ public static class CliRootCommand
 		pipe.Add(pipeStatus);
 
 		var stream = CreateCommand("stream", "Start a client-controlled stream.");
-		stream.SetAction(parseResult => new StreamCommandHandler(commonOptions, "stream").Invoke(parseResult));
-		stream.Add(CreateStreamCommand("visual-tree", "Stream visual tree snapshots.", commonOptions));
-		stream.Add(CreateStreamCommand("visual-tree-delta", "Stream visual tree changes.", commonOptions));
-		stream.Add(CreateStreamCommand("screenshot", "Stream screenshots.", commonOptions));
-		stream.Add(CreateStreamCommand("event-log", "Stream target-side event logs.", commonOptions));
+		stream.SetAction(parseResult => new StreamCommandHandler(commonOptions, streamOptions, "stream", null).Invoke(parseResult));
+		stream.Add(CreateStreamCommand("visual-tree", "Stream visual tree snapshots.", commonOptions, streamOptions));
+		stream.Add(CreateStreamCommand("visual-tree-delta", "Stream visual tree changes.", commonOptions, streamOptions));
+		stream.Add(CreateStreamCommand("screenshot", "Stream screenshots.", commonOptions, streamOptions));
+		stream.Add(CreateStreamCommand("event-log", "Stream target-side event logs.", commonOptions, streamOptions));
 
 		var processes = CreateCommand("processes", "List candidate target processes without injecting.");
 		processes.Add(processesOptions.Name);
@@ -145,7 +146,7 @@ public static class CliRootCommand
 		invoke.Add(invokeOptions.Code);
 		root.Add(invoke);
 
-		return new CliRootCommandDefinition(root, commonOptions, processesOptions, treeOptions, findOptions, nodeOptions, propsOptions, selectorsOptions, screenshotOptions, waitOptions, clickOptions, focusOptions, typeOptions, keyOptions, setOptions, raiseOptions, invokeOptions);
+		return new CliRootCommandDefinition(root, commonOptions, processesOptions, treeOptions, findOptions, nodeOptions, propsOptions, selectorsOptions, screenshotOptions, waitOptions, streamOptions, clickOptions, focusOptions, typeOptions, keyOptions, setOptions, raiseOptions, invokeOptions);
 	}
 
 	private static Command CreateCommand(string name, string description)
@@ -162,9 +163,15 @@ public static class CliRootCommand
 		return command;
 	}
 
-	private static Command CreateStreamCommand(string name, string description, CliCommonOptions commonOptions)
+	private static Command CreateStreamCommand(string name, string description, CliCommonOptions commonOptions, CliStreamOptions streamOptions)
 	{
-		return CreateHandledCommand(name, description, parseResult => new StreamCommandHandler(commonOptions, $"stream {name}").Invoke(parseResult));
+		var command = CreateHandledCommand(name, description, parseResult => new StreamCommandHandler(commonOptions, streamOptions, $"stream {name}", name).Invoke(parseResult));
+		command.Add(streamOptions.DurationMs);
+		command.Add(streamOptions.IntervalMs);
+		command.Add(streamOptions.Properties);
+		command.Add(streamOptions.TargetId);
+		command.Add(streamOptions.ImageFormat);
+		return command;
 	}
 
 	private static CliCommonOptions CreateCommonOptions()
@@ -320,6 +327,29 @@ public static class CliRootCommand
 			CreateOption<bool>("--require-match", "Return no-match when the wait times out."));
 	}
 
+	private static CliStreamOptions CreateStreamOptions()
+	{
+		var durationMs = CreateOption<int>("--duration-ms", "Maximum stream duration in milliseconds. Use 0 to run until canceled.");
+		durationMs.DefaultValueFactory = _ => 0;
+
+		var intervalMs = CreateOption<int>("--interval-ms", "Streaming interval in milliseconds.");
+		intervalMs.DefaultValueFactory = _ => 1_000;
+
+		var properties = CreateOption<string>("--props", "Comma-separated visual tree property names.");
+		properties.DefaultValueFactory = _ => string.Join(",", TreeCommandHandler.DefaultPropertyNames);
+
+		var imageFormat = CreateOption<string>("--image-format", "Screenshot stream image format: png, jpg, jpeg, bmp, or gif.");
+		imageFormat.DefaultValueFactory = _ => "png";
+		imageFormat.AcceptOnlyFromAmong("png", "jpg", "jpeg", "bmp", "gif");
+
+		return new CliStreamOptions(
+			durationMs,
+			intervalMs,
+			properties,
+			CreateOption<string?>("--target-id", "Optional TargetId for element-specific screenshot streaming."),
+			imageFormat);
+	}
+
 	private static CliClickOptions CreateClickOptions()
 	{
 		var button = CreateOption<string>("--button", "Mouse button: Left or Right.");
@@ -406,6 +436,7 @@ public sealed record CliRootCommandDefinition(
 	CliSelectorsOptions SelectorsOptions,
 	CliScreenshotOptions ScreenshotOptions,
 	CliWaitOptions WaitOptions,
+	CliStreamOptions StreamOptions,
 	CliClickOptions ClickOptions,
 	CliFocusOptions FocusOptions,
 	CliTypeOptions TypeOptions,
@@ -484,6 +515,13 @@ public sealed record CliWaitOptions(
 	Option<int> IntervalMs,
 	Option<int> MatchCount,
 	Option<bool> RequireMatch);
+
+public sealed record CliStreamOptions(
+	Option<int> DurationMs,
+	Option<int> IntervalMs,
+	Option<string> Properties,
+	Option<string?> TargetId,
+	Option<string> ImageFormat);
 
 public sealed record CliClickOptions(Option<string?> TargetId, Option<string> Button);
 

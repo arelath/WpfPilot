@@ -1,7 +1,7 @@
 # CLI Project Structure
 
-This document lists the proposed new files for the CLI implementation and the
-existing files that need to be edited.
+This document lists the implemented CLI files and the WpfPilot files changed to
+support reusable CLI attach, streaming, actions, and packaging.
 
 ## New CLI Project Files
 
@@ -160,11 +160,6 @@ Generates selector suggestions and confidence scores for one node.
 
 Writes screenshot bytes to disk, normalizes output paths, and returns metadata.
 
-### `WpfPilot.Cli/Services/PhysicalInputService.cs`
-
-Handles target foregrounding and physical keyboard input for `key` and
-physical-mode `type`.
-
 ### `WpfPilot.Cli/Output/CliResponseEnvelope.cs`
 
 DTO for the standard JSON envelope.
@@ -197,14 +192,6 @@ DTO used by `stream` command handlers to start server-side sending.
 ### `WpfPilot.Cli/Protocol/StopSendingRequest.cs`
 
 DTO used by stream handlers to stop server-side sending.
-
-### `WpfPilot.Cli/Protocol/KnownOperations.cs`
-
-Allow-list for safe `invoke` and `raise` operations.
-
-### `WpfPilot.Cli/Utilities/JsonValueParser.cs`
-
-Parses `--json-value` for `set` and other commands that accept typed values.
 
 ### `WpfPilot.Cli/Utilities/Cancellation.cs`
 
@@ -288,21 +275,18 @@ event hooks are added.
 
 Payload DTO for outbound stream frames.
 
-### `WpfPilot/AppDriverPayload/Streaming/StreamWriteLock.cs`
+### `WpfPilot/Interop/StreamWriteLock.cs`
 
-Serializes writes so command responses and stream messages do not interleave.
-
-### `WpfPilot/AppDriverPayload/Commands/DescribeTargetCommand.cs`
-
-Optional later command for full property discovery and selected values.
+Serializes reusable pipe writes so command responses and stream messages do not
+interleave.
 
 ### `WpfPilot/AppDriverPayload/Commands/KnownOperationCommand.cs`
 
-Optional later command for allow-listed safe operations.
+Command for allow-listed safe operations.
 
 ### `WpfPilot/AppDriverPayload/Commands/KnownRoutedEventCommand.cs`
 
-Optional later command for allow-listed routed events.
+Command for allow-listed routed events.
 
 ## New Test Files
 
@@ -340,7 +324,9 @@ Tests selector generation and confidence scoring.
 
 ### `WpfPilot.Cli.Tests/CliIntegrationTests.cs`
 
-Runs packaged CLI commands against `WpfPilot.ExampleApp`.
+Runs the expected agent workflow against representative `WpfPilot.ExampleApp`
+data and verifies stable envelopes, action commands, pipe IDs, and target
+survival.
 
 ### `WpfPilot.Tests/ReusablePipeServerTests.cs`
 
@@ -391,8 +377,8 @@ reuse `ReusablePipeSession` for CLI mode.
 
 ### `WpfPilot/Interop/NamedPipeClient.cs`
 
-Add streaming read support or factor shared read/write behavior for
-`CliAppSession`.
+Continues to serve normal request/response commands. `CliAppSession` owns the
+streaming client path.
 
 ### `WpfPilot/Interop/NamedPipeServer.cs`
 
@@ -416,10 +402,15 @@ only if packaging or content metadata is needed.
 
 Include any new test dependencies or settings if needed.
 
+### `WpfPilot.Cli/WpfPilot.Cli.csproj`
+
+Publishes the CLI as an explicit framework-dependent artifact under
+`artifacts/WpfPilot.Cli/<Configuration>`.
+
 ### `build.ps1` And `tools/Build/Build.cs`
 
-Update build orchestration if the CLI should be built, tested, or packaged by
-the existing build script.
+The solution build includes the CLI and CLI tests. Publish the CLI artifact with
+`dotnet publish WpfPilot.Cli/WpfPilot.Cli.csproj --configuration Release`.
 
 ### `Docs/CLIDesign/README.md`
 
