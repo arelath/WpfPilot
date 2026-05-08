@@ -3,6 +3,7 @@ namespace WpfPilot.AppDriverPayload.Commands;
 using System;
 using System.Collections;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using WpfPilot.Utility.WpfUtility;
 using static WpfPilot.Interop.NamedPipeServer;
@@ -11,13 +12,42 @@ internal static class KeyPressCommand
 {
 	public static void Process(Command command)
 	{
-		var rawKeys = PropInfo.GetPropertyValue(command.Value, "Keys") ?? throw new ArgumentNullException("Missing Keys property.");
-		var keys = rawKeys is string stringKeys ?
-			stringKeys.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(ParseKey).ToArray() :
-			((IEnumerable) rawKeys).Cast<object>().Select(x => ParseKey(x.ToString() ?? string.Empty)).ToArray();
+		var rawKeys = CommandValueReader.GetValue(command.Value, "Keys") ?? throw new ArgumentNullException("Missing Keys property.");
+		var delayMs = CommandValueReader.GetInt32(command.Value, "DelayMs") ?? 50;
+		if (rawKeys is string stringKeys)
+		{
+			var groups = ParseKeyGroups(stringKeys);
+			foreach (var group in groups)
+			{
+				new WpfPilot.Keyboard(() => { }).Press(group);
+				if (delayMs > 0)
+					Task.Delay(delayMs).GetAwaiter().GetResult();
+			}
 
+			command.Respond(new { Success = true });
+			return;
+		}
+
+		var keys = ((IEnumerable) rawKeys).Cast<object>().SelectMany(x => ParseKeyGroup(x.ToString() ?? string.Empty)).ToArray();
 		new WpfPilot.Keyboard(() => { }).Press(keys);
 		command.Respond(new { Success = true });
+	}
+
+	private static Key[][] ParseKeyGroups(string value)
+	{
+		return value
+			.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+			.Select(ParseKeyGroup)
+			.Where(x => x.Length != 0)
+			.ToArray();
+	}
+
+	private static Key[] ParseKeyGroup(string value)
+	{
+		return value
+			.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries)
+			.Select(ParseKey)
+			.ToArray();
 	}
 
 	private static Key ParseKey(string value)

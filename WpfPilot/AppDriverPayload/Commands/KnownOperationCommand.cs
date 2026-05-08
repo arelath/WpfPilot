@@ -18,7 +18,7 @@ internal static class KnownOperationCommand
 			return;
 		}
 
-		var operation = PropInfo.GetPropertyValue(command.Value, "Operation")?.ToString() ?? throw new ArgumentNullException("Missing Operation property.");
+		var operation = CommandValueReader.GetRequiredString(command.Value, "Operation");
 		switch (operation)
 		{
 			case "Focus":

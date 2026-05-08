@@ -34,8 +34,12 @@ public sealed class CliIntegrationTests
 			"node --pid 123 --pipe-id workflow --target-id hello",
 			"selectors --pid 123 --pipe-id workflow --target-id hello",
 			"click --pid 123 --pipe-id workflow --target-id hello",
+			"focus --pid 123 --pipe-id workflow --target-id text",
 			"type --pid 123 --pipe-id workflow --target-id text --text typed",
 			"key --pid 123 --pipe-id workflow --keys A",
+			"set --pid 123 --pipe-id workflow --target-id text --property Text --value typed",
+			"raise --pid 123 --pipe-id workflow --target-id hello --event Click",
+			"invoke --pid 123 --pipe-id workflow --target-id text --operation Focus",
 			"pipe status --pid 123 --pipe-id workflow",
 		};
 
@@ -52,8 +56,12 @@ public sealed class CliIntegrationTests
 		Assert.That(sessionFactory.AttachOptions.Select(x => x.PipeId), Is.All.EqualTo("workflow"));
 		Assert.That(session.CommandKinds, Does.Contain(nameof(PingCommand)));
 		Assert.That(session.CommandKinds, Does.Contain(nameof(ClickCommand)));
+		Assert.That(session.CommandKinds, Does.Contain(nameof(FocusCommand)));
 		Assert.That(session.CommandKinds, Does.Contain(nameof(TypeTextCommand)));
 		Assert.That(session.CommandKinds, Does.Contain(nameof(KeyPressCommand)));
+		Assert.That(session.CommandKinds, Does.Contain(nameof(SetPropertyCommand)));
+		Assert.That(session.CommandKinds, Does.Contain(nameof(KnownRoutedEventCommand)));
+		Assert.That(session.CommandKinds, Does.Contain(nameof(KnownOperationCommand)));
 		Assert.False(session.TargetExited);
 	}
 
@@ -74,8 +82,12 @@ public sealed class CliIntegrationTests
 			"node" => new NodeCommandHandler(definition.Options, definition.NodeOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
 			"selectors" => new SelectorsCommandHandler(definition.Options, definition.SelectorsOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
 			"click" => new ClickCommandHandler(definition.Options, definition.ClickOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
+			"focus" => new FocusCommandHandler(definition.Options, definition.FocusOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
 			"type" => new TypeCommandHandler(definition.Options, definition.TypeOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
 			"key" => new KeyCommandHandler(definition.Options, definition.KeyOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
+			"set" => new SetCommandHandler(definition.Options, definition.SetOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
+			"raise" => new RaiseCommandHandler(definition.Options, definition.RaiseOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
+			"invoke" => new InvokeCommandHandler(definition.Options, definition.InvokeOptions, targetResolver, sessionFactory, output: output, responseFactory: FixedTime()).Invoke(parseResult),
 			"pipe status" => new PipeStatusCommandHandler(definition.Options, targetResolver, sessionFactory, output, responseFactory: FixedTime()).Invoke(parseResult),
 			_ => throw new InvalidOperationException($"Unhandled workflow command: {commandLine}"),
 		};
@@ -199,8 +211,12 @@ public sealed class CliIntegrationTests
 				nameof(PingCommand) => new { RootCount = 1, NodeCount = Snapshot.Nodes.Count },
 				nameof(GetVisualTreeCommand) => Snapshot,
 				nameof(ClickCommand) => new { Success = true },
+				nameof(FocusCommand) => new { Success = true },
 				nameof(TypeTextCommand) => new { Success = true },
 				nameof(KeyPressCommand) => new { Success = true },
+				nameof(SetPropertyCommand) => new { Success = true },
+				nameof(KnownRoutedEventCommand) => new { Success = true },
+				nameof(KnownOperationCommand) => new { Success = true },
 				nameof(PipeStatusCommand) => new
 				{
 					PipeName,

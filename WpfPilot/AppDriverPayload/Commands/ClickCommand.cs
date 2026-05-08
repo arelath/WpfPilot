@@ -20,7 +20,7 @@ internal static class ClickCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		var targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") ?? throw new ArgumentNullException("Missing TargetId property.");
+		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
@@ -31,7 +31,7 @@ internal static class ClickCommand
 			return;
 		}
 
-		var mouseButtonString = PropInfo.GetPropertyValue(command.Value, "MouseButton") ?? throw new ArgumentNullException("Missing MouseButton property.");
+		var mouseButtonString = CommandValueReader.GetRequiredString(command.Value, "MouseButton");
 		if (mouseButtonString != "Right" && mouseButtonString != "Left")
 			throw new ArgumentException($"Invalid MouseButton `{mouseButtonString}`. Expected `Left` or `Right`.");
 

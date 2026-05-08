@@ -8,7 +8,6 @@ using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
-using WpfPilot.Interop;
 
 public sealed class FocusCommandHandler : CommandHandlerBase
 {
@@ -24,20 +23,23 @@ public sealed class FocusCommandHandler : CommandHandlerBase
 	{
 		var selector = GetTargetSelector(parseResult);
 		var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
-		var targetId = parseResult.GetValue(FocusOptions.TargetId);
-		if (string.IsNullOrWhiteSpace(targetId))
-			return WriteError(parseResult, "focus", new CliError("invalid-arguments", "`--target-id` is required."));
 
 		try
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			using var session = SessionFactory.Attach(selector, attach, TargetResolver);
-			var target = ResolveTarget(session, attach.TimeoutMs, targetId);
+			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, FocusOptions.Selector);
 			var command = CliAppSession.CreateCommand(nameof(FocusCommand));
-			command["TargetId"] = targetId;
+			command["TargetId"] = target.TargetId;
 			command["TimeoutMs"] = attach.TimeoutMs;
 			var result = session.Send(command, attach.TimeoutMs);
-			return WriteSuccess(parseResult, "focus", session.Target, new ActionCommandResult("focus", target, result, parseResult.GetValue(CommonOptions.After) ?? "none", null));
+			var after = parseResult.GetValue(CommonOptions.After) ?? "none";
+			var afterSnapshot = ActionSupport.CreateAfterSnapshot(session, attach.TimeoutMs, after, target.TargetId);
+			return WriteSuccess(parseResult, "focus", session.Target, new ActionCommandResult("focus", target, result, after, afterSnapshot));
+		}
+		catch (ArgumentException ex)
+		{
+			return WriteError(parseResult, "focus", new CliError("invalid-arguments", ex.Message));
 		}
 		catch (ActionGateException ex)
 		{
@@ -55,22 +57,20 @@ public sealed class FocusCommandHandler : CommandHandlerBase
 		{
 			return WriteError(parseResult, "focus", new CliError(ex.Code, ex.Message));
 		}
-	}
-
-	private static TreeNodeResult ResolveTarget(ICliAppSession session, int timeoutMs, string targetId)
-	{
-		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
-		command["AsSnapshot"] = true;
-		command["PropNames"] = NodeCommandHandler.GetNodePropertyNames();
-		command["TimeoutMs"] = timeoutMs;
-		var snapshot = (VisualTreeSnapshot) session.Send(command, timeoutMs);
-		var tree = new TreeSnapshotService().Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, true));
-		return new ElementResolver().Resolve(tree, new ElementSelector(TargetId: targetId));
+		catch (TimeoutException ex)
+		{
+			return WriteError(parseResult, "focus", new CliError("command-timeout", ex.Message));
+		}
+		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
+		{
+			return WriteError(parseResult, "focus", new CliError("target-exited", ex.Message));
+		}
 	}
 
 	private CliFocusOptions FocusOptions { get; }
 	private TargetResolver TargetResolver { get; }
 	private ICliAppSessionFactory SessionFactory { get; }
+	private ActionCommandSupport ActionSupport { get; } = new ActionCommandSupport();
 }
 
 public sealed record FocusCommandOptions(TargetSelector Target, int TimeoutMs);

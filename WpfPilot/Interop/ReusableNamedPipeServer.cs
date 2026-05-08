@@ -115,7 +115,7 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			pipeName: PipeName,
 			direction: PipeDirection.InOut,
 			maxNumberOfServerInstances: 1,
-			transmissionMode: PipeTransmissionMode.Message);
+			transmissionMode: PipeTransmissionMode.Byte);
 	}
 
 	private NamedPipeServerStream GetConnectedPipe()

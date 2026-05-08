@@ -1,13 +1,15 @@
 namespace WpfPilot.Cli.Connection;
 
 using System;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Threading;
+using Newtonsoft.Json.Linq;
 using WpfPilot;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Targeting;
@@ -113,6 +115,10 @@ public sealed class CliAppSession : ICliStreamingAppSession
 
 			throw new CliAppSessionException("pipe-failed", ex.GetBaseException().Message);
 		}
+		catch (InvalidOperationException ex)
+		{
+			throw MapInvalidOperationException(ex);
+		}
 	}
 
 	public ICliStreamConnection StartStream(IReadOnlyDictionary<string, object> command, int timeoutMs)
@@ -139,6 +145,10 @@ public sealed class CliAppSession : ICliStreamingAppSession
 				throw sessionException;
 
 			throw new CliAppSessionException("pipe-failed", ex.GetBaseException().Message);
+		}
+		catch (InvalidOperationException ex)
+		{
+			throw MapInvalidOperationException(ex);
 		}
 	}
 
@@ -239,6 +249,18 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			return dictionaryValue;
 		}
 
+		if (response is IDictionary nonGenericDictionary)
+		{
+			foreach (DictionaryEntry entry in nonGenericDictionary)
+			{
+				if (string.Equals(entry.Key?.ToString(), name, StringComparison.Ordinal))
+					return entry.Value;
+			}
+		}
+
+		if (response is JObject jObject && jObject.TryGetValue(name, StringComparison.Ordinal, out var token))
+			return token is JValue jValue ? jValue.Value : token;
+
 		return WpfPilot.Utility.WpfUtility.PropInfo.GetPropertyValue(response, name);
 	}
 
@@ -258,6 +280,20 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		}
 	}
 
+	private static CliAppSessionException MapInvalidOperationException(InvalidOperationException exception)
+	{
+		if (exception.Message.StartsWith("App has exited.", StringComparison.Ordinal))
+			return new CliAppSessionException("target-exited", exception.Message);
+
+		if (exception.Message.StartsWith("An error response was received from the app.", StringComparison.Ordinal))
+			return new CliAppSessionException("protocol-error", exception.Message);
+
+		if (exception.Message.StartsWith("Failed to read response from the app.", StringComparison.Ordinal))
+			return new CliAppSessionException("pipe-failed", exception.Message);
+
+		return new CliAppSessionException("protocol-error", exception.Message);
+	}
+
 	private static bool TryGetCliAppSessionException(AggregateException exception, out CliAppSessionException sessionException)
 	{
 		sessionException = exception.Flatten().InnerExceptions.OfType<CliAppSessionException>().FirstOrDefault()!;
@@ -273,7 +309,12 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			Writer = new StreamWriter(Pipe);
 			Send(command);
 			InitialResponse = ReadRequiredDirect(timeoutMs);
-			ReaderTask = Task.Run(ReadLoop);
+			ReaderThread = new Thread(ReadLoop)
+			{
+				IsBackground = true,
+				Name = $"{nameof(CliAppSession)}StreamReader",
+			};
+			ReaderThread.Start();
 		}
 
 		public void Dispose()
@@ -282,7 +323,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			Writer.Dispose();
 			Reader.Dispose();
 			Pipe.Dispose();
-			ReaderTask.Wait(100);
+			ReaderThread.Join(100);
 		}
 
 		public dynamic? ReadNext(int timeoutMs)
@@ -299,7 +340,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			{
 				var remaining = Math.Max(1, (int) (stopAt - DateTimeOffset.UtcNow).TotalMilliseconds);
 				var response = ReadNext(remaining);
-				if (response is null || WpfPilot.Utility.WpfUtility.PropInfo.HasProperty(response, "Status"))
+				if (response is null || GetResponseValue(response, "Status") is not null)
 					return response;
 			}
 
@@ -322,21 +363,9 @@ public sealed class CliAppSession : ICliStreamingAppSession
 				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
 
 			var response = MessagePacker.Unpack(raw);
-			if (WpfPilot.Utility.WpfUtility.PropInfo.HasProperty(response, "Error"))
-				throw new InvalidOperationException($"An error response was received from the app.\n{response.Error}");
-
-			return response;
-		}
-
-		private dynamic ReadRequiredDirect(int timeoutMs)
-		{
-			var raw = ReadRawDirect(timeoutMs);
-			if (raw == null)
-				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
-
-			var response = MessagePacker.Unpack(raw);
-			if (WpfPilot.Utility.WpfUtility.PropInfo.HasProperty(response, "Error"))
-				throw new InvalidOperationException($"An error response was received from the app.\n{response.Error}");
+			var error = GetResponseValue(response, "Error");
+			if (error is not null)
+				throw new InvalidOperationException($"An error response was received from the app.\n{error}");
 
 			return response;
 		}
@@ -352,10 +381,24 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			throw new TimeoutException("The operation has timed out.");
 		}
 
+		private dynamic ReadRequiredDirect(int timeoutMs)
+		{
+			var raw = ReadRawDirect(timeoutMs);
+			if (raw == null)
+				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
+
+			var response = MessagePacker.Unpack(raw);
+			var error = GetResponseValue(response, "Error");
+			if (error is not null)
+				throw new InvalidOperationException($"An error response was received from the app.\n{error}");
+
+			return response;
+		}
+
 		private string? ReadRawDirect(int timeoutMs)
 		{
-			var readTask = Reader.ReadLineAsync();
-			var completedTask = Task.WhenAny(readTask, Task.Delay(timeoutMs)).ConfigureAwait(false).GetAwaiter().GetResult();
+			var readTask = System.Threading.Tasks.Task.Run(() => Reader.ReadLine());
+			var completedTask = System.Threading.Tasks.Task.WhenAny(readTask, System.Threading.Tasks.Task.Delay(timeoutMs)).ConfigureAwait(false).GetAwaiter().GetResult();
 			if (completedTask == readTask)
 				return readTask.ConfigureAwait(false).GetAwaiter().GetResult();
 
@@ -398,6 +441,6 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		private StreamReader Reader { get; }
 		private StreamWriter Writer { get; }
 		private BlockingCollection<string> Incoming { get; } = new BlockingCollection<string>();
-		private Task ReaderTask { get; }
+		private Thread ReaderThread { get; }
 	}
 }

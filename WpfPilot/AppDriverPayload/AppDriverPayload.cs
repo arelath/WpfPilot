@@ -1,7 +1,6 @@
 namespace WpfPilot.AppDriverPayload;
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -11,7 +10,6 @@ using System.Windows;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
-using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Utility.ThreadUtility;
 using Command = WpfPilot.Interop.NamedPipeServer.Command;
@@ -120,7 +118,7 @@ public static class AppDriverPayload
 		var cts = new CancellationTokenSource();
 
 		// Calculate appropriate timeout for the command.
-		var timeoutMs = GetCommandIntValue(command.Value, "TimeoutMs") ?? 1_000;
+		var timeoutMs = CommandValueReader.GetInt32(command.Value, "TimeoutMs") ?? 1_000;
 		if (commandKind == nameof(GetVisualTreeCommand) || commandKind == nameof(ScreenshotCommand))
 		{
 			timeoutMs = 5_000;
@@ -132,7 +130,7 @@ public static class AppDriverPayload
 		Task<UIThreadRunResult> ranOnUIThreadTask = Task.Run(() => RunOnUIThread(async rootObject =>
 		{
 			var propNames = commandKind == nameof(GetVisualTreeCommand) ?
-				GetCommandStringSetValue(command.Value, "PropNames") :
+				new HashSet<string>(CommandValueReader.GetStringValues(command.Value, "PropNames")) :
 				new HashSet<string>();
 
 			var treeService = new TreeService(propNames ?? new HashSet<string>());
@@ -249,65 +247,7 @@ public static class AppDriverPayload
 
 	internal static string GetCommandKind(Command command)
 	{
-		if (command.Value is IDictionary<string, object> dictionary &&
-			dictionary.TryGetValue("Kind", out var dictionaryKind) &&
-			dictionaryKind is not null)
-		{
-			return dictionaryKind.ToString() ?? string.Empty;
-		}
-
-		return PropInfo.GetPropertyValue(command.Value, "Kind")?.ToString() ?? string.Empty;
-	}
-
-	private static object? GetCommandValue(object commandValue, string name)
-	{
-		if (commandValue is IDictionary<string, object> dictionary &&
-			dictionary.TryGetValue(name, out var dictionaryValue))
-		{
-			return dictionaryValue;
-		}
-
-		return PropInfo.GetPropertyValue(commandValue, name);
-	}
-
-	private static int? GetCommandIntValue(object commandValue, string name)
-	{
-		var value = GetCommandValue(commandValue, name);
-		if (value is null)
-			return null;
-
-		try
-		{
-			return Convert.ToInt32(value);
-		}
-		catch
-		{
-			return null;
-		}
-	}
-
-	private static HashSet<string> GetCommandStringSetValue(object commandValue, string name)
-	{
-		var value = GetCommandValue(commandValue, name);
-		if (value is null)
-			return new HashSet<string>();
-
-		if (value is string stringValue)
-			return new HashSet<string> { stringValue };
-
-		if (value is IEnumerable enumerable)
-		{
-			var result = new HashSet<string>();
-			foreach (var item in enumerable)
-			{
-				if (item is not null)
-					result.Add(item.ToString()!);
-			}
-
-			return result;
-		}
-
-		return new HashSet<string> { value.ToString()! };
+		return CommandValueReader.GetOptionalString(command.Value, "Kind") ?? string.Empty;
 	}
 
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)

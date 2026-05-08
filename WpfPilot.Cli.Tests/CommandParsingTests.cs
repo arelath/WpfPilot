@@ -104,6 +104,42 @@ public sealed class CommandParsingTests
 	}
 
 	[Test]
+	public void ActionSelectorOptionsBindOnTargetedActions()
+	{
+		var definition = CliRootCommand.Create();
+		var commands = new[]
+		{
+			"click --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled",
+			"focus --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled",
+			"set --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --property Text --value hi",
+			"raise --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --event Click",
+			"invoke --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --operation Focus",
+		};
+
+		foreach (var command in commands)
+		{
+			var result = definition.Root.Parse(command, new System.CommandLine.ParserConfiguration());
+			Assert.IsEmpty(result.Errors, command);
+		}
+	}
+
+	[Test]
+	public void TypeAndKeySpecificOptionsBind()
+	{
+		var definition = CliRootCommand.Create();
+		var type = definition.Root.Parse("type --pid 123 --target-id text --text hello --clear-first --after target", new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(type.Errors);
+		Assert.AreEqual("hello", type.GetValue(definition.TypeOptions.Text));
+		Assert.True(type.GetValue(definition.TypeOptions.ClearFirst));
+
+		var key = definition.Root.Parse("key --pid 123 --keys LeftCtrl+A,Enter --foreground --delay-ms 25", new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(key.Errors);
+		Assert.AreEqual("LeftCtrl+A,Enter", key.GetValue(definition.KeyOptions.Keys));
+		Assert.True(key.GetValue(definition.KeyOptions.Foreground));
+		Assert.AreEqual(25, key.GetValue(definition.KeyOptions.DelayMs));
+	}
+
+	[Test]
 	public void FormatRejectsUnknownValue()
 	{
 		var definition = CliRootCommand.Create();

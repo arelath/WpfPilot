@@ -25,7 +25,7 @@ internal static class FocusCommand
 
 	internal static object? ResolveTarget(Command command, TreeItem appRoot)
 	{
-		var targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") ?? throw new ArgumentNullException("Missing TargetId property.");
+		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 

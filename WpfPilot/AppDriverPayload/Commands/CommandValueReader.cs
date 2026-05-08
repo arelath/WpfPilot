@@ -1,0 +1,111 @@
+namespace WpfPilot.AppDriverPayload.Commands;
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using WpfPilot.Utility.WpfUtility;
+
+internal static class CommandValueReader
+{
+	public static object? GetValue(object commandValue, string name)
+	{
+		_ = name ?? throw new ArgumentNullException(nameof(name));
+		if (commandValue is null)
+			return null;
+
+		if (commandValue is IDictionary<string, object?> genericDictionary &&
+			genericDictionary.TryGetValue(name, out var genericValue))
+		{
+			return Unwrap(genericValue);
+		}
+
+		if (commandValue is IDictionary dictionary)
+		{
+			foreach (DictionaryEntry entry in dictionary)
+			{
+				if (string.Equals(entry.Key?.ToString(), name, StringComparison.Ordinal))
+					return Unwrap(entry.Value);
+			}
+		}
+
+		if (commandValue is JObject jObject &&
+			jObject.TryGetValue(name, StringComparison.Ordinal, out var token))
+		{
+			return Unwrap(token);
+		}
+
+		return Unwrap(PropInfo.GetPropertyValue(commandValue, name));
+	}
+
+	public static string GetRequiredString(object commandValue, string name)
+	{
+		return GetValue(commandValue, name)?.ToString() ??
+			throw new ArgumentNullException($"Missing {name} property.");
+	}
+
+	public static string? GetOptionalString(object commandValue, string name)
+	{
+		return GetValue(commandValue, name)?.ToString();
+	}
+
+	public static bool GetBoolean(object commandValue, string name)
+	{
+		var value = GetValue(commandValue, name);
+		if (value is bool boolValue)
+			return boolValue;
+
+		return bool.TryParse(value?.ToString(), out var parsed) && parsed;
+	}
+
+	public static int? GetInt32(object commandValue, string name)
+	{
+		var value = GetValue(commandValue, name);
+		if (value is null)
+			return null;
+
+		try
+		{
+			return Convert.ToInt32(value);
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	public static IEnumerable<string> GetStringValues(object commandValue, string name)
+	{
+		var value = GetValue(commandValue, name);
+		if (value is null)
+			return Array.Empty<string>();
+
+		if (value is string stringValue)
+			return new[] { stringValue };
+
+		if (value is IEnumerable enumerable)
+		{
+			return enumerable
+				.Cast<object?>()
+				.Where(x => x is not null)
+				.Select(x => x!.ToString()!)
+				.ToArray();
+		}
+
+		return new[] { value.ToString()! };
+	}
+
+	private static object? Unwrap(object? value)
+	{
+		return value switch
+		{
+			null => null,
+			JValue jValue => jValue.Value,
+			JArray jArray => jArray.Select(Unwrap).ToArray(),
+			JObject jObject => jObject.ToObject<Dictionary<string, object?>>(),
+			JToken jToken => jToken.ToObject<object>(),
+			_ => value,
+		};
+	}
+}

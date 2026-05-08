@@ -20,11 +20,11 @@ internal static class RaiseEventCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		var targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") ?? throw new ArgumentNullException("Missing TargetId property.");
+		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		var getRoutedEventArgs = PropInfo.GetPropertyValue(command.Value, "GetRoutedEventArgs") ?? throw new ArgumentNullException("Missing GetRoutedEventArgs property.");
+		var getRoutedEventArgs = CommandValueReader.GetValue(command.Value, "GetRoutedEventArgs") ?? throw new ArgumentNullException("Missing GetRoutedEventArgs property.");
 		var target = TreeItem.GetTarget(appRoot, targetId);
 		if (target is null)
 		{

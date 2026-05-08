@@ -1,10 +1,13 @@
 ﻿namespace WpfPilot.Interop;
 
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility;
 using static WpfPilot.Utility.Retry;
@@ -108,12 +111,66 @@ internal sealed class NamedPipeClient : IDisposable
 			return null;
 
 		dynamic response = MessagePacker.Unpack(rawMessage);
-		if (PropInfo.HasProperty(response, "Error"))
-			throw new InvalidOperationException($"An error response was received from the app.\n{response.Error}");
+		if (TryGetError(response, out string error))
+			throw new InvalidOperationException($"An error response was received from the app.\n{error}");
 
 		ProcessUtility.ThrowOnAppErrorCode(GetProcessExitCode(), PipeName);
 
 		return response;
+	}
+
+	private static bool TryGetError(object response, out string error)
+	{
+		if (TryGetDictionaryValue(response, "Error", out var value) && value is not null)
+		{
+			error = value.ToString() ?? string.Empty;
+			return true;
+		}
+
+		if (response is JObject jObject && jObject.TryGetValue("Error", StringComparison.Ordinal, out var token))
+		{
+			error = token?.ToString() ?? string.Empty;
+			return true;
+		}
+
+		if (PropInfo.HasProperty(response, "Error"))
+		{
+			error = PropInfo.GetPropertyValue(response, "Error")?.ToString() ?? string.Empty;
+			return true;
+		}
+
+		error = string.Empty;
+		return false;
+	}
+
+	private static bool TryGetDictionaryValue(object value, string name, out object? result)
+	{
+		if (value is IReadOnlyDictionary<string, object> readOnlyDictionary &&
+			readOnlyDictionary.TryGetValue(name, out result))
+		{
+			return true;
+		}
+
+		if (value is IDictionary<string, object> dictionary &&
+			dictionary.TryGetValue(name, out result))
+		{
+			return true;
+		}
+
+		if (value is IDictionary nonGenericDictionary)
+		{
+			foreach (DictionaryEntry entry in nonGenericDictionary)
+			{
+				if (string.Equals(entry.Key?.ToString(), name, StringComparison.Ordinal))
+				{
+					result = entry.Value;
+					return true;
+				}
+			}
+		}
+
+		result = null;
+		return false;
 	}
 
 	// https://stackoverflow.com/a/22078975

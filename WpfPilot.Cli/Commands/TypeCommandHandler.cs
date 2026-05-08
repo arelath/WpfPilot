@@ -8,7 +8,6 @@ using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
-using WpfPilot.Interop;
 
 public sealed class TypeCommandHandler : CommandHandlerBase
 {
@@ -32,19 +31,23 @@ public sealed class TypeCommandHandler : CommandHandlerBase
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			using var session = SessionFactory.Attach(selector, attach, TargetResolver);
-			TreeNodeResult? target = null;
-			var targetId = parseResult.GetValue(TypeOptions.TargetId);
-			if (!string.IsNullOrWhiteSpace(targetId))
-				target = ResolveTarget(session, attach.TimeoutMs, targetId);
+			var target = ActionSupport.ResolveOptionalTarget(session, attach.TimeoutMs, parseResult, TypeOptions.Selector);
 
 			var command = CliAppSession.CreateCommand(nameof(TypeTextCommand));
 			command["Text"] = text;
+			command["ClearFirst"] = parseResult.GetValue(TypeOptions.ClearFirst);
 			command["TimeoutMs"] = attach.TimeoutMs;
-			if (!string.IsNullOrWhiteSpace(targetId))
-				command["TargetId"] = targetId;
+			if (target is not null)
+				command["TargetId"] = target.TargetId;
 
 			var result = session.Send(command, attach.TimeoutMs);
-			return WriteSuccess(parseResult, "type", session.Target, new ActionCommandResult("type", target, result, parseResult.GetValue(CommonOptions.After) ?? "none", null));
+			var after = parseResult.GetValue(CommonOptions.After) ?? "none";
+			var afterSnapshot = ActionSupport.CreateAfterSnapshot(session, attach.TimeoutMs, after, target?.TargetId);
+			return WriteSuccess(parseResult, "type", session.Target, new ActionCommandResult("type", target, result, after, afterSnapshot));
+		}
+		catch (ArgumentException ex)
+		{
+			return WriteError(parseResult, "type", new CliError("invalid-arguments", ex.Message));
 		}
 		catch (ActionGateException ex)
 		{
@@ -62,22 +65,20 @@ public sealed class TypeCommandHandler : CommandHandlerBase
 		{
 			return WriteError(parseResult, "type", new CliError(ex.Code, ex.Message));
 		}
-	}
-
-	private static TreeNodeResult ResolveTarget(ICliAppSession session, int timeoutMs, string targetId)
-	{
-		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
-		command["AsSnapshot"] = true;
-		command["PropNames"] = NodeCommandHandler.GetNodePropertyNames();
-		command["TimeoutMs"] = timeoutMs;
-		var snapshot = (VisualTreeSnapshot) session.Send(command, timeoutMs);
-		var tree = new TreeSnapshotService().Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, true));
-		return new ElementResolver().Resolve(tree, new ElementSelector(TargetId: targetId));
+		catch (TimeoutException ex)
+		{
+			return WriteError(parseResult, "type", new CliError("command-timeout", ex.Message));
+		}
+		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
+		{
+			return WriteError(parseResult, "type", new CliError("target-exited", ex.Message));
+		}
 	}
 
 	private CliTypeOptions TypeOptions { get; }
 	private TargetResolver TargetResolver { get; }
 	private ICliAppSessionFactory SessionFactory { get; }
+	private ActionCommandSupport ActionSupport { get; } = new ActionCommandSupport();
 }
 
 public sealed record TypeCommandOptions(TargetSelector Target, int TimeoutMs);

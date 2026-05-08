@@ -14,7 +14,7 @@ internal static class InvokeCommand
 {
 	public static async Task ProcessAsync(Command command, TreeItem appRoot)
 	{
-		var targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") ?? throw new ArgumentNullException("Missing TargetId property.");
+		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
@@ -25,7 +25,7 @@ internal static class InvokeCommand
 			return;
 		}
 
-		var code = PropInfo.GetPropertyValue(command.Value, "Code") ?? throw new ArgumentNullException("Missing Code property.");
+		var code = CommandValueReader.GetValue(command.Value, "Code") ?? throw new ArgumentNullException("Missing Code property.");
 
 		if (target is DependencyObject dp)
 			UIHighlight.Select(dp);

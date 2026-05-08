@@ -65,24 +65,32 @@ internal sealed class ReusablePipeSession
 		int intervalMs,
 		IEnumerable<string> propertyNames,
 		string format,
-		string? targetId)
+		string? targetId,
+		bool startImmediately = true)
 	{
 		var subscriptionId = Guid.NewGuid().ToString("N");
 		var subscription = CreateSubscription(subscriptionId, kind, connectionId, tryWrite, intervalMs, propertyNames, format, targetId);
 		lock (Subscriptions)
 			Subscriptions[subscription.SubscriptionId] = subscription;
 
-		subscription.Start();
-		if (subscription.Completion is not null)
-		{
-			subscription.Completion.ContinueWith(_ =>
-			{
-				lock (Subscriptions)
-					Subscriptions.Remove(subscription.SubscriptionId);
-			});
-		}
+		if (startImmediately)
+			StartSubscription(subscription);
 
 		return subscription;
+	}
+
+	public void StartSubscription(StreamSubscription subscription)
+	{
+		_ = subscription ?? throw new ArgumentNullException(nameof(subscription));
+		subscription.Start();
+		if (subscription.Completion is null)
+			return;
+
+		subscription.Completion.ContinueWith(_ =>
+		{
+			lock (Subscriptions)
+				Subscriptions.Remove(subscription.SubscriptionId);
+		});
 	}
 
 	public bool StopSubscription(string subscriptionId)

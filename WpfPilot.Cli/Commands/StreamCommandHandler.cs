@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Protocol;
@@ -95,7 +96,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 					outputOptions);
 			}
 
-			var stopped = stream.Stop(subscriptionId!, attachOptions.TimeoutMs);
+			var stopped = StopStreamWithTimeout(stream, subscriptionId!, attachOptions.TimeoutMs);
 			if (stopped is not null)
 				Output.Write(ResponseFactory.Success(CommandName, session.Target, stopped), outputOptions);
 
@@ -151,6 +152,16 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 			(int) Math.Max(1, (stopAt - DateTimeOffset.UtcNow).TotalMilliseconds);
 
 		return Math.Max(1, Math.Min(commandTimeoutMs, remaining));
+	}
+
+	private static dynamic? StopStreamWithTimeout(ICliStreamConnection stream, string subscriptionId, int timeoutMs)
+	{
+		var boundedTimeoutMs = Math.Max(1, Math.Min(timeoutMs, 2_000));
+		var stopTask = Task.Run(() => stream.Stop(subscriptionId, boundedTimeoutMs));
+		if (!stopTask.Wait(boundedTimeoutMs))
+			return null;
+
+		return stopTask.GetAwaiter().GetResult();
 	}
 
 	private static object? GetResponseValue(object response, string name)

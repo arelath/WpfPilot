@@ -113,35 +113,39 @@ public static class CliRootCommand
 		root.Add(wait);
 		root.Add(stream);
 		var click = CreateHandledCommand("click", "Click a resolved target element.", parseResult => new ClickCommandHandler(commonOptions, clickOptions).Invoke(parseResult));
-		click.Add(clickOptions.TargetId);
+		AddElementSelectorOptions(click, clickOptions.Selector);
 		click.Add(clickOptions.Button);
+		click.Add(clickOptions.Double);
 		root.Add(click);
 
 		var focus = CreateHandledCommand("focus", "Move keyboard focus to a target element.", parseResult => new FocusCommandHandler(commonOptions, focusOptions).Invoke(parseResult));
-		focus.Add(focusOptions.TargetId);
+		AddElementSelectorOptions(focus, focusOptions.Selector);
 		root.Add(focus);
 
 		var type = CreateHandledCommand("type", "Type text into a target or foreground window.", parseResult => new TypeCommandHandler(commonOptions, typeOptions).Invoke(parseResult));
-		type.Add(typeOptions.TargetId);
+		AddElementSelectorOptions(type, typeOptions.Selector, includeText: false);
 		type.Add(typeOptions.Text);
+		type.Add(typeOptions.ClearFirst);
 		root.Add(type);
 
 		var key = CreateHandledCommand("key", "Send physical key presses to the target.", parseResult => new KeyCommandHandler(commonOptions, keyOptions).Invoke(parseResult));
 		key.Add(keyOptions.Keys);
+		key.Add(keyOptions.Foreground);
+		key.Add(keyOptions.DelayMs);
 		root.Add(key);
 		var set = CreateHandledCommand("set", "Set a target element property.", parseResult => new SetCommandHandler(commonOptions, setOptions).Invoke(parseResult));
-		set.Add(setOptions.TargetId);
+		AddElementSelectorOptions(set, setOptions.Selector);
 		set.Add(setOptions.Property);
 		set.Add(setOptions.Value);
 		root.Add(set);
 
 		var raise = CreateHandledCommand("raise", "Raise an allow-listed routed event.", parseResult => new RaiseCommandHandler(commonOptions, raiseOptions).Invoke(parseResult));
-		raise.Add(raiseOptions.TargetId);
+		AddElementSelectorOptions(raise, raiseOptions.Selector);
 		raise.Add(raiseOptions.EventName);
 		root.Add(raise);
 
 		var invoke = CreateHandledCommand("invoke", "Invoke an allow-listed target operation.", parseResult => new InvokeCommandHandler(commonOptions, invokeOptions).Invoke(parseResult));
-		invoke.Add(invokeOptions.TargetId);
+		AddElementSelectorOptions(invoke, invokeOptions.Selector);
 		invoke.Add(invokeOptions.Operation);
 		invoke.Add(invokeOptions.Code);
 		root.Add(invoke);
@@ -352,34 +356,47 @@ public static class CliRootCommand
 
 	private static CliClickOptions CreateClickOptions()
 	{
-		var button = CreateOption<string>("--button", "Mouse button: Left or Right.");
+		var button = CreateOption<string>("--button", "Mouse button: left or right.");
 		button.DefaultValueFactory = _ => "Left";
-		button.AcceptOnlyFromAmong("Left", "Right");
+		button.AcceptOnlyFromAmong("left", "right", "Left", "Right");
 
-		return new CliClickOptions(CreateOption<string?>("--target-id", "TargetId of the element to click."), button);
+		return new CliClickOptions(
+			CreateElementSelectorOptions("TargetId of the element to click."),
+			button,
+			CreateOption<bool>("--double", "Send a double-click routed event."));
 	}
 
 	private static CliFocusOptions CreateFocusOptions()
 	{
-		return new CliFocusOptions(CreateOption<string?>("--target-id", "TargetId of the element to focus."));
+		return new CliFocusOptions(CreateElementSelectorOptions("TargetId of the element to focus."));
 	}
 
 	private static CliTypeOptions CreateTypeOptions()
 	{
 		return new CliTypeOptions(
-			CreateOption<string?>("--target-id", "Optional TargetId to focus before typing."),
-			CreateOption<string?>("--text", "Text to type."));
+			CreateElementSelectorOptions("Optional TargetId to focus before typing."),
+			CreateOption<string?>("--text", "Text to type."),
+			CreateOption<bool>("--clear-first", "Clear the target text before typing."));
 	}
 
 	private static CliKeyOptions CreateKeyOptions()
 	{
-		return new CliKeyOptions(CreateOption<string?>("--keys", "Comma-separated System.Windows.Input.Key names."));
+		var foreground = CreateOption<bool>("--foreground", "Bring the target main window to foreground first.");
+		foreground.DefaultValueFactory = _ => true;
+
+		var delayMs = CreateOption<int>("--delay-ms", "Delay between sequential key groups.");
+		delayMs.DefaultValueFactory = _ => 50;
+
+		return new CliKeyOptions(
+			CreateOption<string?>("--keys", "Comma-separated key groups. Use plus signs for held modifiers."),
+			foreground,
+			delayMs);
 	}
 
 	private static CliSetOptions CreateSetOptions()
 	{
 		return new CliSetOptions(
-			CreateOption<string?>("--target-id", "TargetId of the element to modify."),
+			CreateElementSelectorOptions("TargetId of the element to modify."),
 			CreateOption<string?>("--property", "Property name to set."),
 			CreateOption<string?>("--value", "String value to assign."));
 	}
@@ -387,16 +404,35 @@ public static class CliRootCommand
 	private static CliRaiseOptions CreateRaiseOptions()
 	{
 		return new CliRaiseOptions(
-			CreateOption<string?>("--target-id", "TargetId of the element to raise on."),
+			CreateElementSelectorOptions("TargetId of the element to raise on."),
 			CreateOption<string?>("--event", "Allow-listed routed event name."));
 	}
 
 	private static CliInvokeOptions CreateInvokeOptions()
 	{
 		return new CliInvokeOptions(
-			CreateOption<string?>("--target-id", "TargetId of the element to invoke on."),
+			CreateElementSelectorOptions("TargetId of the element to invoke on."),
 			CreateOption<string?>("--operation", "Allow-listed operation name."),
 			CreateOption<string?>("--code", "Advanced arbitrary invoke expression payload."));
+	}
+
+	private static CliElementSelectorOptions CreateElementSelectorOptions(string targetIdDescription)
+	{
+		return new CliElementSelectorOptions(
+			CreateOption<string?>("--target-id", targetIdDescription),
+			CreateOption<string?>("--type", "Match exact WPF type name."),
+			CreateOption<string?>("--type-contains", "Match WPF type name substring."),
+			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name."),
+			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId."),
+			CreateOption<string?>("--text", "Match Text or Content."),
+			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true."),
+			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save."),
+			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save."),
+			CreateOption<bool>("--case-sensitive", "Use case-sensitive string matching."),
+			CreateOption<bool>("--first", "Use the first matching element."),
+			CreateOption<int?>("--index", "Use a zero-based match index."),
+			CreateOption<bool>("--require-visible", "Require IsVisible=true."),
+			CreateOption<bool>("--require-enabled", "Require IsEnabled=true."));
 	}
 
 	private static Option<T> CreateOption<T>(string name, string description)
@@ -422,6 +458,26 @@ public static class CliRootCommand
 		root.Add(commonOptions.AllowActions);
 		root.Add(commonOptions.AllowArbitraryInvoke);
 		root.Add(commonOptions.After);
+	}
+
+	private static void AddElementSelectorOptions(Command command, CliElementSelectorOptions options, bool includeText = true)
+	{
+		command.Add(options.TargetId);
+		command.Add(options.Type);
+		command.Add(options.TypeContains);
+		command.Add(options.Name);
+		command.Add(options.AutomationId);
+		if (includeText)
+			command.Add(options.Text);
+
+		command.Add(options.PropertyEquals);
+		command.Add(options.PropertyContains);
+		command.Add(options.PropertyRegex);
+		command.Add(options.CaseSensitive);
+		command.Add(options.First);
+		command.Add(options.Index);
+		command.Add(options.RequireVisible);
+		command.Add(options.RequireEnabled);
 	}
 }
 
@@ -523,16 +579,32 @@ public sealed record CliStreamOptions(
 	Option<string?> TargetId,
 	Option<string> ImageFormat);
 
-public sealed record CliClickOptions(Option<string?> TargetId, Option<string> Button);
+public sealed record CliElementSelectorOptions(
+	Option<string?> TargetId,
+	Option<string?> Type,
+	Option<string?> TypeContains,
+	Option<string?> Name,
+	Option<string?> AutomationId,
+	Option<string?> Text,
+	Option<string?> PropertyEquals,
+	Option<string?> PropertyContains,
+	Option<string?> PropertyRegex,
+	Option<bool> CaseSensitive,
+	Option<bool> First,
+	Option<int?> Index,
+	Option<bool> RequireVisible,
+	Option<bool> RequireEnabled);
 
-public sealed record CliFocusOptions(Option<string?> TargetId);
+public sealed record CliClickOptions(CliElementSelectorOptions Selector, Option<string> Button, Option<bool> Double);
 
-public sealed record CliTypeOptions(Option<string?> TargetId, Option<string?> Text);
+public sealed record CliFocusOptions(CliElementSelectorOptions Selector);
 
-public sealed record CliKeyOptions(Option<string?> Keys);
+public sealed record CliTypeOptions(CliElementSelectorOptions Selector, Option<string?> Text, Option<bool> ClearFirst);
 
-public sealed record CliSetOptions(Option<string?> TargetId, Option<string?> Property, Option<string?> Value);
+public sealed record CliKeyOptions(Option<string?> Keys, Option<bool> Foreground, Option<int> DelayMs);
 
-public sealed record CliRaiseOptions(Option<string?> TargetId, Option<string?> EventName);
+public sealed record CliSetOptions(CliElementSelectorOptions Selector, Option<string?> Property, Option<string?> Value);
 
-public sealed record CliInvokeOptions(Option<string?> TargetId, Option<string?> Operation, Option<string?> Code);
+public sealed record CliRaiseOptions(CliElementSelectorOptions Selector, Option<string?> EventName);
+
+public sealed record CliInvokeOptions(CliElementSelectorOptions Selector, Option<string?> Operation, Option<string?> Code);

@@ -1044,8 +1044,8 @@ WpfPilot.Cli.exe click --pid 1234 --target-id <id> --button Left --after target
 Options:
 
 ```text
---button left|right      Default: left.
---button Left|Right      Mouse button to click.
+--button left|right      Mouse button to click; accepts either lower or title case. Default: left.
+--double                 Raise MouseDoubleClick instead of a single click.
 --after none|target|tree Default: none.
 ```
 

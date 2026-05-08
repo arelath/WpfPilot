@@ -58,6 +58,33 @@ public sealed class CliAppSessionTests
 		Assert.AreEqual("pipe-failed", exception!.Code);
 	}
 
+	[Test]
+	public async Task TargetErrorResponsesBecomeCliAppSessionExceptions()
+	{
+		var pipeId = $"target-error-{Guid.NewGuid()}";
+		var pipeName = CliPipeName.ForProcess(Environment.ProcessId, pipeId);
+		using var server = new ReusableNamedPipeServer(pipeName);
+		var serverTask = Task.Run(() => ServeHelloAndError(server, pipeName));
+		var selector = new TargetSelector(Environment.ProcessId, null, null, pipeId);
+		var resolver = CreateResolver(Environment.ProcessId);
+
+		using var session = CliAppSession.Attach(
+			selector,
+			new CliAttachOptions
+			{
+				AllowInject = false,
+				PipeId = pipeId,
+				TimeoutMs = 500,
+			},
+			resolver);
+
+		var exception = Assert.Throws<CliAppSessionException>(() => session.Send(CliAppSession.CreateCommand("ClickCommand"), 5_000));
+
+		Assert.AreEqual("protocol-error", exception!.Code);
+		StringAssert.Contains("target failure", exception.Message);
+		await serverTask;
+	}
+
 	private static void ServeHelloAndPing(ReusableNamedPipeServer server, string pipeName)
 	{
 		var hello = server.WaitForNextCommand();
@@ -78,6 +105,27 @@ public sealed class CliAppSessionTests
 		{
 			["RootCount"] = 1,
 			["NodeCount"] = 1,
+		});
+	}
+
+	private static void ServeHelloAndError(ReusableNamedPipeServer server, string pipeName)
+	{
+		var hello = server.WaitForNextCommand();
+		Assert.IsNotNull(hello);
+		Assert.AreEqual(nameof(HelloCommand), GetKind(hello!.Value.Value));
+		hello.Value.Respond(new Dictionary<string, object>
+		{
+			["ProtocolVersion"] = HelloCommand.ProtocolVersion,
+			["PayloadVersion"] = "test",
+			["PipeName"] = pipeName,
+			["IsReusable"] = true,
+		});
+
+		var command = server.WaitForNextCommand();
+		Assert.IsNotNull(command);
+		command!.Value.Respond(new Dictionary<string, object>
+		{
+			["Error"] = "target failure",
 		});
 	}
 

@@ -15,12 +15,12 @@ internal static class SetPropertyCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		var targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") ?? throw new ArgumentNullException("Missing TargetId property.");
+		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		var arg = PropInfo.GetPropertyValue(command.Value, "PropertyValue") ?? throw new ArgumentNullException($"Missing PropertyValue property.");
-		var propertyName = PropInfo.GetPropertyValue(command.Value, "PropertyName") ?? throw new ArgumentNullException($"Missing PropertyName property.");
+		var arg = CommandValueReader.GetValue(command.Value, "PropertyValue") ?? throw new ArgumentNullException($"Missing PropertyValue property.");
+		var propertyName = CommandValueReader.GetRequiredString(command.Value, "PropertyName");
 		var target = TreeItem.GetTarget(appRoot, targetId);
 		if (target is null)
 		{

@@ -13,8 +13,8 @@ using static WpfPilot.Interop.NamedPipeServer;
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		string format = PropInfo.GetPropertyValue(command.Value, "Format") ?? throw new ArgumentNullException("Missing Format property.");
-		string? targetIdString = PropInfo.GetPropertyValue(command.Value, "TargetId") as string;
+		string format = CommandValueReader.GetRequiredString(command.Value, "Format");
+		string? targetIdString = CommandValueReader.GetOptionalString(command.Value, "TargetId");
 		var base64Screenshot = CaptureBase64Screenshot(targetIdString, format, appRoot);
 
 		if (string.IsNullOrEmpty(base64Screenshot))
