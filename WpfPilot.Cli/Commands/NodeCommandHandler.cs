@@ -1,19 +1,125 @@
 namespace WpfPilot.Cli.Commands;
 
+using System;
+using System.Collections.Generic;
 using System.CommandLine;
+using System.IO;
+using System.Linq;
+using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Cli.Connection;
+using WpfPilot.Cli.Output;
+using WpfPilot.Cli.Services;
+using WpfPilot.Cli.Targeting;
+using WpfPilot.Interop;
 
 public sealed class NodeCommandHandler : CommandHandlerBase
 {
-	public NodeCommandHandler(CliCommonOptions commonOptions)
-		: base(commonOptions)
+	public NodeCommandHandler(
+		CliCommonOptions commonOptions,
+		CliNodeOptions nodeOptions,
+		TargetResolver? targetResolver = null,
+		ICliAppSessionFactory? sessionFactory = null,
+		TreeSnapshotService? treeSnapshotService = null,
+		NodeSnapshotService? nodeSnapshotService = null,
+		TextWriter? output = null,
+		TextWriter? error = null,
+		CliResponseFactory? responseFactory = null)
+		: base(commonOptions, output, error, responseFactory)
 	{
+		NodeOptions = nodeOptions ?? throw new ArgumentNullException(nameof(nodeOptions));
+		TargetResolver = targetResolver ?? new TargetResolver();
+		SessionFactory = sessionFactory ?? new CliAppSessionFactory();
+		TreeSnapshotService = treeSnapshotService ?? new TreeSnapshotService();
+		NodeSnapshotService = nodeSnapshotService ?? new NodeSnapshotService();
 	}
 
 	public override int Invoke(ParseResult parseResult)
 	{
 		var selector = GetTargetSelector(parseResult);
-		return WriteNotImplemented(parseResult, "node", selector, new NodeCommandOptions(selector, parseResult.GetValue(CommonOptions.TimeoutMs)));
+		var attachOptions = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
+		var targetId = parseResult.GetValue(NodeOptions.TargetId);
+		if (string.IsNullOrWhiteSpace(targetId))
+			return WriteError(parseResult, "node", new CliError("invalid-arguments", "`--target-id` is required."));
+
+		var commandOptions = new NodeCommandOptions(
+			selector,
+			attachOptions.TimeoutMs,
+			attachOptions.AllowInject,
+			attachOptions.PipeId,
+			targetId,
+			parseResult.GetValue(NodeOptions.Ancestors),
+			parseResult.GetValue(NodeOptions.Children),
+			parseResult.GetValue(NodeOptions.Subtree));
+
+		try
+		{
+			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
+			var tree = FetchTree(session, attachOptions.TimeoutMs, GetNodePropertyNames());
+			var data = NodeSnapshotService.GetNode(
+				tree,
+				new NodeSnapshotOptions(
+					targetId,
+					parseResult.GetValue(NodeOptions.Ancestors),
+					parseResult.GetValue(NodeOptions.Children),
+					parseResult.GetValue(NodeOptions.Subtree)));
+
+			if (data is null)
+				return WriteError(parseResult, "node", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
+
+			return WriteSuccess(parseResult, "node", session.Target, data);
+		}
+		catch (TargetResolutionException ex)
+		{
+			return WriteError(parseResult, "node", new CliError(ex.Code, ex.Message, commandOptions));
+		}
+		catch (CliAppSessionException ex)
+		{
+			return WriteError(parseResult, "node", new CliError(ex.Code, ex.Message, commandOptions));
+		}
+		catch (TimeoutException ex)
+		{
+			return WriteError(parseResult, "node", new CliError("command-timeout", ex.Message, commandOptions));
+		}
+		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
+		{
+			return WriteError(parseResult, "node", new CliError("target-exited", ex.Message, commandOptions));
+		}
 	}
+
+	private TreeSnapshotResult FetchTree(ICliAppSession session, int timeoutMs, IReadOnlyList<string> propertyNames)
+	{
+		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
+		command["AsSnapshot"] = true;
+		command["PropNames"] = propertyNames;
+		command["TimeoutMs"] = timeoutMs;
+		var response = session.Send(command, timeoutMs);
+		if (response is not VisualTreeSnapshot snapshot)
+			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
+
+		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true));
+	}
+
+	internal static IReadOnlyList<string> GetNodePropertyNames()
+	{
+		return TreeCommandHandler.DefaultPropertyNames
+			.Concat(new[] { "AutomationProperties.Id", "Uid", "Header" })
+			.Distinct(StringComparer.Ordinal)
+			.ToArray();
+	}
+
+	private CliNodeOptions NodeOptions { get; }
+	private TargetResolver TargetResolver { get; }
+	private ICliAppSessionFactory SessionFactory { get; }
+	private TreeSnapshotService TreeSnapshotService { get; }
+	private NodeSnapshotService NodeSnapshotService { get; }
 }
 
-public sealed record NodeCommandOptions(Targeting.TargetSelector Target, int TimeoutMs);
+public sealed record NodeCommandOptions(
+	TargetSelector Target,
+	int TimeoutMs,
+	bool AllowInject,
+	string? PipeId,
+	string TargetId,
+	bool IncludeAncestors,
+	bool IncludeChildren,
+	bool IncludeSubtree);

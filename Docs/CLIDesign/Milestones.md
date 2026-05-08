@@ -188,7 +188,7 @@ Tasks:
   - Tests: add connection tests that cover pipe reuse without reinjection,
     `--no-inject`, attach timeout, pipe unavailable, and target process exit.
 
-- [ ] Implement `ping` and `pipe status` CLI commands.
+- [x] Implement `ping` and `pipe status` CLI commands.
   - Do: wrap protocol responses in the standard CLI JSON envelope, include
     target metadata, and map attach/protocol failures to documented error codes.
   - Files: edit/add `Commands/PingCommandHandler.cs` and
@@ -203,7 +203,7 @@ limiting output and avoiding reflection against `Element` internals.
 
 Tasks:
 
-- [ ] Expose visual tree snapshot DTOs from `WpfPilot`.
+- [x] Expose visual tree snapshot DTOs from `WpfPilot`.
   - Do: add DTOs that include target ID, type, parent/child links, root IDs,
     requested properties, and metadata. Reuse `GetVisualTreeCommand` and tree
     service internals instead of having the CLI reflect over `Element`.
@@ -214,7 +214,7 @@ Tasks:
   - Tests: add WpfPilot tests that snapshot `WpfPilot.ExampleApp`, verify node
     IDs/links/properties, and preserve existing `Element` APIs.
 
-- [ ] Implement CLI tree shaping.
+- [x] Implement CLI tree shaping.
   - Do: convert raw snapshots into flat or nested output; compute depth, index,
     root IDs, generated paths, selected properties, max depth, hidden filtering,
     and output limits.
@@ -224,7 +224,7 @@ Tasks:
     max-depth, property normalization, truncation, and default compact property
     set.
 
-- [ ] Implement `find`.
+- [x] Implement `find`.
   - Do: search snapshots by type, type substring, `Name`, automation ID, text,
     exact properties, contains filters, regex filters, visible/enabled flags,
     case sensitivity, limit, include options, and `--require-match`.
@@ -233,7 +233,7 @@ Tasks:
   - Tests: add find tests for every filter type, zero-match success,
     `--require-match` exit code `8`, truncation, and included path/properties.
 
-- [ ] Implement `node`, `props`, and `selectors`.
+- [x] Implement `node`, `props`, and `selectors`.
   - Do: return a single node by `TargetId`, optional ancestors/children/subtree,
     requested property values, and confidence-scored selector suggestions that
     prefer automation ID, automation name, `Name`, `Uid`, text/content/header,
@@ -245,7 +245,7 @@ Tasks:
     stale target IDs, missing properties, ancestor/child output, and confidence
     ordering.
 
-- [ ] Validate representative ExampleApp JSON output.
+- [x] Validate representative ExampleApp JSON output.
   - Do: add integration or golden-shape assertions for `tree`, `find`, `node`,
     `props`, and `selectors` against `WpfPilot.ExampleApp`; avoid brittle full
     snapshots by asserting stable fields and envelope structure.
@@ -261,7 +261,7 @@ inspection and synchronization.
 
 Tasks:
 
-- [ ] Implement `screenshot`.
+- [x] Implement `screenshot`.
   - Do: capture the main window or selected target element; support image
     formats, writing to disk, returning base64 JSON, path metadata, dimensions,
     byte count, and stable error responses for missing targets.
@@ -271,7 +271,7 @@ Tasks:
   - Tests: add screenshot tests for file output, base64 output, format metadata,
     element target capture, invalid paths, and target-not-found errors.
 
-- [ ] Implement `wait`.
+- [x] Implement `wait`.
   - Do: poll repeated tree snapshots until find-style filters match; support
     timeout, interval, visible/enabled requirements, match count, and
     `--require-match` semantics without leaving background work running.
@@ -280,7 +280,7 @@ Tasks:
   - Tests: add wait tests for immediate success, delayed success, timeout,
     require-match exit code, visible/enabled filters, and cancellation.
 
-- [ ] Verify read-only commands leave the reusable listener idle.
+- [x] Verify read-only commands leave the reusable listener idle.
   - Do: after `tree`, `find`, `node`, `props`, `selectors`, `screenshot`, and
     `wait`, confirm the target-side listener is still installed, has no active
     subscriptions, and can serve another command without reinjection.
@@ -295,7 +295,7 @@ resolution, clear action gating, and stable action responses.
 
 Tasks:
 
-- [ ] Implement shared element targeting for actions.
+- [x] Implement shared element targeting for actions.
   - Do: support `--target-id` and find-style selector filters; resolve exactly
     one element by default; support `--first`, `--index`, `--require-visible`,
     and `--require-enabled`; return `no-match`, `ambiguous-target`, or
@@ -306,7 +306,7 @@ Tasks:
   - Tests: add `ElementResolverTests.cs` for exact matches, ambiguous matches,
     stale IDs, first/index selection, and visible/enabled requirements.
 
-- [ ] Add action gating and common response shape.
+- [x] Add action gating and common response shape.
   - Do: implement normal and strict action modes; require explicit action
     commands, support `--allow-actions` or environment opt-in for strict mode,
     require `--allow-arbitrary-invoke` for arbitrary expressions, and include
@@ -316,7 +316,7 @@ Tasks:
   - Tests: add tests for missing gates, allowed gates, arbitrary invoke denial,
     after-snapshot behavior, and consistent action JSON.
 
-- [ ] Implement `click`, `focus`, `type`, and `key`.
+- [x] Implement `click`, `focus`, `type`, and `key`.
   - Do: reuse existing protocol where possible: `ClickCommand` for left/right
     click, `RaiseEventCommand` for double-click, `InvokeCommand` or later
     focused command for focus/element typing, and client-side physical keyboard
@@ -328,7 +328,7 @@ Tasks:
     focus state, text input, key sequences, foreground behavior, and target
     process survival.
 
-- [ ] Implement `set`, `raise`, and safe `invoke`.
+- [x] Implement `set`, `raise`, and safe `invoke`.
   - Do: reuse `SetPropertyCommand`; expose allow-listed routed events for
     `raise`; expose allow-listed operations such as `BringIntoView`, `Focus`,
     `Select`, `Expand`, `Collapse`, `Check`, and `Uncheck`; keep arbitrary
@@ -348,7 +348,7 @@ it, and ensure streams stop on command, cancellation, or disconnect.
 
 Tasks:
 
-- [ ] Add payload start/stop sending protocol.
+- [x] Add payload start/stop sending protocol.
   - Do: implement `StartSendingCommand` and `StopSendingCommand` with
     connection-scoped subscription IDs; return stream kind, started/stopped
     status, and errors for unknown subscriptions.

@@ -1,7 +1,11 @@
 namespace WpfPilot.AppDriverPayload;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
+using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.AppDriverPayload.Streaming;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 
@@ -40,8 +44,32 @@ internal sealed class ReusablePipeSession
 	public bool IsStarted => Started == 1;
 	public bool IsBusy { get; private set; }
 	public int TotalCommandsHandled { get; private set; }
+	public IReadOnlyList<StreamSubscription> ActiveSubscriptions
+	{
+		get
+		{
+			lock (Subscriptions)
+				return Subscriptions.Values.ToArray();
+		}
+	}
+
+	public StreamSubscription StartSubscription(string kind)
+	{
+		var subscription = new StreamSubscription(Guid.NewGuid().ToString("N"), kind);
+		lock (Subscriptions)
+			Subscriptions[subscription.SubscriptionId] = subscription;
+
+		return subscription;
+	}
+
+	public bool StopSubscription(string subscriptionId)
+	{
+		lock (Subscriptions)
+			return Subscriptions.Remove(subscriptionId);
+	}
 
 	private Action<ReusablePipeSession> RunCommandLoop { get; }
+	private Dictionary<string, StreamSubscription> Subscriptions { get; } = new Dictionary<string, StreamSubscription>();
 	private int Started;
 
 	private static void RunReusableCommandLoop(ReusablePipeSession session)
@@ -58,7 +86,11 @@ internal sealed class ReusablePipeSession
 				if (!command.HasValue)
 					continue;
 
-				session.IsBusy = true;
+				var commandKind = AppDriverPayload.GetCommandKind(command.Value);
+				var reportsBusy = commandKind != nameof(HelloCommand) && commandKind != nameof(PipeStatusCommand);
+				if (reportsBusy)
+					session.IsBusy = true;
+
 				session.TotalCommandsHandled++;
 				try
 				{
@@ -68,7 +100,8 @@ internal sealed class ReusablePipeSession
 				}
 				finally
 				{
-					session.IsBusy = false;
+					if (reportsBusy)
+						session.IsBusy = false;
 				}
 			}
 			catch (Exception ex)

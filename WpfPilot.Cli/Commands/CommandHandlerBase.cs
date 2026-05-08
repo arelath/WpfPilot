@@ -46,10 +46,23 @@ public abstract class CommandHandlerBase : ICommandHandler
 
 	protected int WriteError(ParseResult parseResult, string commandName, CliError error)
 	{
+		return WriteError(parseResult, commandName, error, null);
+	}
+
+	protected int WriteError(ParseResult parseResult, string commandName, CliError error, TargetInfo? target)
+	{
 		Output.Write(
-			ResponseFactory.Error(commandName, error),
+			ResponseFactory.Error(commandName, error, target),
 			new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty)));
 		return ExitCodeMapper.Map(error);
+	}
+
+	protected int WriteSuccess(ParseResult parseResult, string commandName, TargetInfo? target, object? data)
+	{
+		Output.Write(
+			ResponseFactory.Success(commandName, target, data),
+			new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty)));
+		return 0;
 	}
 
 	protected TargetSelector GetTargetSelector(ParseResult parseResult)
@@ -59,6 +72,6 @@ public abstract class CommandHandlerBase : ICommandHandler
 
 	protected CliCommonOptions CommonOptions { get; }
 
-	private CliOutput Output { get; }
-	private CliResponseFactory ResponseFactory { get; }
+	protected CliOutput Output { get; }
+	protected CliResponseFactory ResponseFactory { get; }
 }

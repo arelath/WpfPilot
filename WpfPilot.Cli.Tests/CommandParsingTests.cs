@@ -70,7 +70,7 @@ public sealed class CommandParsingTests
 	{
 		var definition = CliRootCommand.Create();
 		var result = definition.Root.Parse(
-			"tree --pid 123 --timeout-ms 42 --format text --pretty --debug --no-inject --pipe-id session-a --allow-actions",
+			"tree --pid 123 --timeout-ms 42 --format text --pretty --debug --no-inject --pipe-id session-a --allow-actions --allow-arbitrary-invoke --after target",
 			new System.CommandLine.ParserConfiguration());
 
 		Assert.IsEmpty(result.Errors);
@@ -82,6 +82,8 @@ public sealed class CommandParsingTests
 		Assert.True(result.GetValue(definition.Options.NoInject));
 		Assert.AreEqual("session-a", result.GetValue(definition.Options.PipeId));
 		Assert.True(result.GetValue(definition.Options.AllowActions));
+		Assert.True(result.GetValue(definition.Options.AllowArbitraryInvoke));
+		Assert.AreEqual("target", result.GetValue(definition.Options.After));
 	}
 
 	[Test]
@@ -97,6 +99,8 @@ public sealed class CommandParsingTests
 		Assert.False(result.GetValue(definition.Options.Debug));
 		Assert.False(result.GetValue(definition.Options.NoInject));
 		Assert.False(result.GetValue(definition.Options.AllowActions));
+		Assert.False(result.GetValue(definition.Options.AllowArbitraryInvoke));
+		Assert.AreEqual("none", result.GetValue(definition.Options.After));
 	}
 
 	[Test]

@@ -1,8 +1,10 @@
 namespace WpfPilot.Tests;
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Interop;
@@ -48,7 +50,57 @@ public sealed class ProtocolCommandTests : AppTestBase
 			dynamic status = SendCommand(process, options, CreateCommand(nameof(PipeStatusCommand)));
 			Assert.AreEqual(pipeName, status.PipeName.ToString());
 			Assert.True((bool) status.IsReusable);
+			Assert.False((bool) status.IsBusy);
+			Assert.False((bool) status.IsSending);
+			Assert.AreEqual(0, CountEnumerable(status.ActiveSubscriptions));
 			Assert.GreaterOrEqual((int) status.TotalCommandsHandled, 3);
+
+			process.Refresh();
+			Assert.False(process.HasExited);
+		}
+		finally
+		{
+			process!.Refresh();
+			if (!process.HasExited)
+			{
+				process.Kill();
+				process.WaitForExit();
+			}
+		}
+	}
+
+	[Test]
+	public void ReusableListenerReportsIdleAfterVisualTreeSnapshot()
+	{
+		var process = Process.Start(new ProcessStartInfo(ExePath));
+		Assert.IsNotNull(process);
+
+		var pipeName = $"wpfpilot-idle-test-{process!.Id}-{Guid.NewGuid()}";
+		var options = new AppDriverOptions
+		{
+			OwnsProcess = false,
+			PayloadStartupArguments = "mode=ReusableCli",
+			PipeName = pipeName,
+			ReusesPipe = true,
+		};
+
+		try
+		{
+			dynamic snapshot = SendCommand(process, options, CreateCommand(
+				nameof(GetVisualTreeCommand),
+				timeoutMs: 5_000,
+				extra: new Dictionary<string, object>
+				{
+					["AsSnapshot"] = true,
+					["PropNames"] = new[] { "Name", "IsVisible" },
+				}));
+			Assert.Greater((int) snapshot.Metadata["nodeCount"], 0);
+
+			dynamic status = SendCommand(process, options, CreateCommand(nameof(PipeStatusCommand)));
+			Assert.False((bool) status.IsBusy);
+			Assert.False((bool) status.IsSending);
+			Assert.AreEqual(0, CountEnumerable(status.ActiveSubscriptions));
+			Assert.AreEqual("waiting-for-client-or-command", status.IdleMode.ToString());
 
 			process.Refresh();
 			Assert.False(process.HasExited);
@@ -70,7 +122,7 @@ public sealed class ProtocolCommandTests : AppTestBase
 		return connection.Channel.GetResponse(command)!;
 	}
 
-	private static Dictionary<string, object> CreateCommand(string kind, int? timeoutMs = null)
+	private static Dictionary<string, object> CreateCommand(string kind, int? timeoutMs = null, Dictionary<string, object>? extra = null)
 	{
 		var command = new Dictionary<string, object>
 		{
@@ -80,7 +132,18 @@ public sealed class ProtocolCommandTests : AppTestBase
 		if (timeoutMs.HasValue)
 			command["TimeoutMs"] = timeoutMs.Value;
 
+		if (extra is not null)
+		{
+			foreach (var pair in extra)
+				command[pair.Key] = pair.Value;
+		}
+
 		return command;
+	}
+
+	private static int CountEnumerable(object value)
+	{
+		return value is IEnumerable enumerable ? enumerable.Cast<object>().Count() : 0;
 	}
 
 	private string ExePath { get; set; } = string.Empty;

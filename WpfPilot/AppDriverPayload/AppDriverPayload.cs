@@ -1,6 +1,7 @@
 namespace WpfPilot.AppDriverPayload;
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -104,10 +105,22 @@ public static class AppDriverPayload
 			return UIThreadRunResult.Finished;
 		}
 
+		if (commandKind == nameof(StartSendingCommand))
+		{
+			StartSendingCommand.Process(command, reusableSession);
+			return UIThreadRunResult.Finished;
+		}
+
+		if (commandKind == nameof(StopSendingCommand))
+		{
+			StopSendingCommand.Process(command, reusableSession);
+			return UIThreadRunResult.Finished;
+		}
+
 		var cts = new CancellationTokenSource();
 
 		// Calculate appropriate timeout for the command.
-		var timeoutMs = PropInfo.GetPropertyValue(command.Value, "TimeoutMs") is int timeout ? timeout : 1_000;
+		var timeoutMs = GetCommandIntValue(command.Value, "TimeoutMs") ?? 1_000;
 		if (commandKind == nameof(GetVisualTreeCommand) || commandKind == nameof(ScreenshotCommand))
 		{
 			timeoutMs = 5_000;
@@ -119,7 +132,7 @@ public static class AppDriverPayload
 		Task<UIThreadRunResult> ranOnUIThreadTask = Task.Run(() => RunOnUIThread(async rootObject =>
 		{
 			var propNames = commandKind == nameof(GetVisualTreeCommand) ?
-				PropInfo.GetPropertyValue(command.Value, "PropNames") :
+				GetCommandStringSetValue(command.Value, "PropNames") :
 				new HashSet<string>();
 
 			var treeService = new TreeService(propNames ?? new HashSet<string>());
@@ -187,6 +200,26 @@ public static class AppDriverPayload
 				Log.Info("Processing Click command", command.Value);
 				ClickCommand.Process(command, treeService.RootTreeItem);
 				break;
+			case nameof(FocusCommand):
+				Log.Info("Processing Focus command", command.Value);
+				FocusCommand.Process(command, treeService.RootTreeItem);
+				break;
+			case nameof(TypeTextCommand):
+				Log.Info("Processing TypeText command", command.Value);
+				TypeTextCommand.Process(command, treeService.RootTreeItem);
+				break;
+			case nameof(KeyPressCommand):
+				Log.Info("Processing KeyPress command", command.Value);
+				KeyPressCommand.Process(command);
+				break;
+			case nameof(KnownOperationCommand):
+				Log.Info("Processing KnownOperation command", command.Value);
+				KnownOperationCommand.Process(command, treeService.RootTreeItem);
+				break;
+			case nameof(KnownRoutedEventCommand):
+				Log.Info("Processing KnownRoutedEvent command", command.Value);
+				KnownRoutedEventCommand.Process(command, treeService.RootTreeItem);
+				break;
 			case nameof(ScreenshotCommand):
 				Log.Info("Processing Screenshot command", command.Value);
 				ScreenshotCommand.Process(command, treeService.RootTreeItem);
@@ -199,6 +232,14 @@ public static class AppDriverPayload
 				Log.Info("Processing PipeStatus command", command.Value);
 				PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
 				break;
+			case nameof(StartSendingCommand):
+				Log.Info("Processing StartSending command", command.Value);
+				StartSendingCommand.Process(command, reusableSession);
+				break;
+			case nameof(StopSendingCommand):
+				Log.Info("Processing StopSending command", command.Value);
+				StopSendingCommand.Process(command, reusableSession);
+				break;
 			default:
 				Log.Info($"Unsupported command kind received: {commandKind}");
 				command.Respond(new { Error = $"Unsupported command kind: {commandKind}" });
@@ -206,7 +247,7 @@ public static class AppDriverPayload
 		}
 	}
 
-	private static string GetCommandKind(Command command)
+	internal static string GetCommandKind(Command command)
 	{
 		if (command.Value is IDictionary<string, object> dictionary &&
 			dictionary.TryGetValue("Kind", out var dictionaryKind) &&
@@ -216,6 +257,57 @@ public static class AppDriverPayload
 		}
 
 		return PropInfo.GetPropertyValue(command.Value, "Kind")?.ToString() ?? string.Empty;
+	}
+
+	private static object? GetCommandValue(object commandValue, string name)
+	{
+		if (commandValue is IDictionary<string, object> dictionary &&
+			dictionary.TryGetValue(name, out var dictionaryValue))
+		{
+			return dictionaryValue;
+		}
+
+		return PropInfo.GetPropertyValue(commandValue, name);
+	}
+
+	private static int? GetCommandIntValue(object commandValue, string name)
+	{
+		var value = GetCommandValue(commandValue, name);
+		if (value is null)
+			return null;
+
+		try
+		{
+			return Convert.ToInt32(value);
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	private static HashSet<string> GetCommandStringSetValue(object commandValue, string name)
+	{
+		var value = GetCommandValue(commandValue, name);
+		if (value is null)
+			return new HashSet<string>();
+
+		if (value is string stringValue)
+			return new HashSet<string> { stringValue };
+
+		if (value is IEnumerable enumerable)
+		{
+			var result = new HashSet<string>();
+			foreach (var item in enumerable)
+			{
+				if (item is not null)
+					result.Add(item.ToString()!);
+			}
+
+			return result;
+		}
+
+		return new HashSet<string> { value.ToString()! };
 	}
 
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)

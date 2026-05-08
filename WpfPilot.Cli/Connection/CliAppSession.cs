@@ -10,7 +10,7 @@ using WpfPilot.Cli.Targeting;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 
-public sealed class CliAppSession : IDisposable
+public sealed class CliAppSession : ICliAppSession
 {
 	private CliAppSession(
 		TargetInfo target,
@@ -86,8 +86,23 @@ public sealed class CliAppSession : IDisposable
 		if (Disposed)
 			throw new ObjectDisposedException(nameof(CliAppSession));
 
-		using var channel = CreateChannel();
-		return channel.GetResponse(command, timeoutMs)!;
+		try
+		{
+			using var channel = CreateChannel();
+			return channel.GetResponse(command, timeoutMs)!;
+		}
+		catch (Retry.RetryException ex)
+		{
+			throw new CliAppSessionException("pipe-failed", ex.Message);
+		}
+		catch (AggregateException ex) when (ex.GetBaseException() is TimeoutException timeoutException)
+		{
+			throw timeoutException;
+		}
+		catch (AggregateException ex)
+		{
+			throw new CliAppSessionException("pipe-failed", ex.GetBaseException().Message);
+		}
 	}
 
 	public TargetInfo Target { get; }

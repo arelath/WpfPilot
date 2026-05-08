@@ -8,26 +8,10 @@ using NUnit.Framework;
 [TestFixture]
 public sealed class NoOpCommandHandlerTests
 {
-	[TestCase("ping --pid 123", "ping")]
-	[TestCase("pipe status --pid 123", "pipe status")]
-	[TestCase("tree --pid 123", "tree")]
-	[TestCase("find --pid 123", "find")]
-	[TestCase("node --pid 123", "node")]
-	[TestCase("props --pid 123", "props")]
-	[TestCase("selectors --pid 123", "selectors")]
-	[TestCase("screenshot --pid 123", "screenshot")]
-	[TestCase("wait --pid 123", "wait")]
 	[TestCase("stream visual-tree --pid 123", "stream visual-tree")]
 	[TestCase("stream visual-tree-delta --pid 123", "stream visual-tree-delta")]
 	[TestCase("stream screenshot --pid 123", "stream screenshot")]
 	[TestCase("stream event-log --pid 123", "stream event-log")]
-	[TestCase("click --pid 123", "click")]
-	[TestCase("focus --pid 123", "focus")]
-	[TestCase("type --pid 123", "type")]
-	[TestCase("key --pid 123", "key")]
-	[TestCase("set --pid 123", "set")]
-	[TestCase("raise --pid 123", "raise")]
-	[TestCase("invoke --pid 123", "invoke")]
 	public void PlannedCommandsReturnStableNotImplementedEnvelope(string commandLine, string expectedCommand)
 	{
 		var result = RunProgram(commandLine);
