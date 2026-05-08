@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Linq;
 
 /**
  * The WPF Injector application injects the `AppDriverPayload` into the target process.
@@ -14,19 +15,26 @@ internal sealed class Program
 	{
 		if (args.Length != 1)
 		{
-			Console.Error.WriteLine("Usage: WpfPilot.Injector.exe <pipeName>?<dllPath>?<processId>");
+			Console.Error.WriteLine("Usage: WpfPilot.Injector.exe <pipeName>?<dllPath>?<processId>[?<payloadStartupArguments>]");
 			Environment.Exit(1);
 		}
 
 		args = args[0].Split('?');
+		if (args.Length < 3)
+		{
+			Console.Error.WriteLine("Usage: WpfPilot.Injector.exe <pipeName>?<dllPath>?<processId>[?<payloadStartupArguments>]");
+			Environment.Exit(1);
+		}
+
 		var pipeName = args[0]; // Eg `pid-123-{guid}`
 		var dllRootDirectory = args[1]; // Eg `C:\code\WpfApp\TestSuite\`
 		var processId = int.Parse(args[2]); // Eg `123`
+		var payloadStartupArguments = args.Length > 3 ? string.Join("?", args.Skip(3).ToArray()) : null;
 
 		try
 		{
 			var process = new WpfProcess(Process.GetProcessById(processId));
-			Injector.InjectAppDriver(process, pipeName, dllRootDirectory);
+			Injector.InjectAppDriver(process, pipeName, dllRootDirectory, payloadStartupArguments);
 		}
 		catch (Exception e)
 		{

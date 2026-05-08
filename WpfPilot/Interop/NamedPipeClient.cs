@@ -11,23 +11,24 @@ using static WpfPilot.Utility.Retry;
 
 internal sealed class NamedPipeClient : IDisposable
 {
-	public NamedPipeClient(string pipeName, Func<int?> getProcessExitCode, Action reinject)
+	public NamedPipeClient(string pipeName, Func<int?> getProcessExitCode, Action reinject, int connectTimeoutMs = 10_000, int connectRetryCount = 10)
 	{
 		PipeName = pipeName;
 		Pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
 		GetProcessExitCode = getProcessExitCode;
 		Reinject = reinject;
+		ConnectTimeoutMs = connectTimeoutMs;
 		Retry.With(() =>
 		{
 			try
 			{
-				Pipe.Connect((int) TimeSpan.FromSeconds(10).TotalMilliseconds);
+				Pipe.Connect(ConnectTimeoutMs);
 			}
 			catch (TimeoutException)
 			{
 				Reinject();
 			}
-		}, retryIntervalMs: 1, retryCount: 10);
+		}, retryIntervalMs: 1, retryCount: connectRetryCount);
 	}
 
 	public void Dispose()
@@ -67,7 +68,7 @@ internal sealed class NamedPipeClient : IDisposable
 				if (returnOnCleanExit && GetProcessExitCode() == 0)
 					return;
 
-				Pipe.Connect((int) TimeSpan.FromSeconds(10).TotalMilliseconds);
+				Pipe.Connect(ConnectTimeoutMs);
 				ProcessUtility.ThrowOnAppErrorCode(GetProcessExitCode(), PipeName);
 			}
 
@@ -135,4 +136,5 @@ internal sealed class NamedPipeClient : IDisposable
 	private string PipeName { get; }
 	private NamedPipeClientStream Pipe { get; }
 	private Func<int?> GetProcessExitCode { get; }
+	private int ConnectTimeoutMs { get; }
 }

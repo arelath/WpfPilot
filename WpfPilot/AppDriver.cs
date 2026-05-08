@@ -20,33 +20,7 @@ public sealed class AppDriver : IDisposable
 {
 	private AppDriver(WpfProcess appProcess)
 	{
-		Temp.CleanStaleFiles();
-
-		AppProcess = appProcess;
-		ProcessCloseOnParentClose.Add(AppProcess.Process);
-
-		// Inject the app driver into the target process.
-		var pipeName = $"pid-{AppProcess.Id}-{Guid.NewGuid()}";
-		var dllRootDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-		Retry.With(() =>
-		{
-			AppProcess.Refresh();
-			Injector.InjectAppDriver(AppProcess, pipeName, dllRootDirectory);
-		}, retryIntervalMs: 1000, retryCount: 30);
-
-		// Start the communication channel.
-		Channel = new NamedPipeClient(
-			pipeName,
-			getProcessExitCode: () =>
-			{
-				AppProcess.Process.Refresh();
-				return AppProcess.Process.HasExited ? AppProcess.Process.ExitCode : null;
-			},
-			reinject: () =>
-			{
-				AppProcess.Process.Refresh();
-				Injector.InjectAppDriver(AppProcess, pipeName, dllRootDirectory);
-			});
+		Connection = AppConnection.CreateInjected(appProcess, $"pid-{appProcess.Id}-{Guid.NewGuid()}");
 		Keyboard = new Keyboard(OnAction);
 		TargetIdToElement = new Dictionary<string, List<Element>>(capacity: 1_000); // Start with a decent capacity.
 		IsElementCacheValid = false;
@@ -58,8 +32,7 @@ public sealed class AppDriver : IDisposable
 
 	public void Dispose()
 	{
-		if (!AppProcess.Process.HasExited)
-			AppProcess.Process.Kill();
+		Connection.Dispose();
 	}
 
 	/// <summary>
@@ -766,10 +739,10 @@ public sealed class AppDriver : IDisposable
 	}
 
 	public Keyboard Keyboard { get; }
-	public Process Process => AppProcess.Process;
+	public Process Process => Connection.Process.Process;
 
-	private WpfProcess AppProcess { get; }
-	private NamedPipeClient Channel { get; }
+	private NamedPipeClient Channel => Connection.Channel;
+	private AppConnection Connection { get; }
 	private HashSet<string> PropNames { get; }
 	private Dictionary<string, List<Element>> TargetIdToElement { get; }
 	private bool IsElementCacheValid { get; set; }

@@ -28,6 +28,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WpfPilot.Injector", "WpfPil
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WpfPilot.InjectionDll", "WpfPilot.InjectionDll\WpfPilot.InjectionDll.vcxproj", "{1E16FD0C-92AA-403D-B949-1F19B96DD3CE}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WpfPilot.Cli", "WpfPilot.Cli\WpfPilot.Cli.csproj", "{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WpfPilot.Cli.Tests", "WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj", "{5791F138-C913-4A76-A365-A7AF1AC1B673}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x86 = Debug|x86
@@ -80,6 +84,24 @@ Global
 		{1E16FD0C-92AA-403D-B949-1F19B96DD3CE}.Release|x64.Build.0 = Release|x64
 		{1E16FD0C-92AA-403D-B949-1F19B96DD3CE}.Release|x86.ActiveCfg = Release|Win32
 		{1E16FD0C-92AA-403D-B949-1F19B96DD3CE}.Release|x86.Build.0 = Release|Win32
+
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Debug|x86.Build.0 = Debug|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Debug|x64.Build.0 = Debug|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Release|x86.ActiveCfg = Release|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Release|x86.Build.0 = Release|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Release|x64.ActiveCfg = Release|Any CPU
+		{6DD7856B-0054-42D9-A8AC-742E1ECD9B49}.Release|x64.Build.0 = Release|Any CPU
+
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Debug|x86.Build.0 = Debug|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Debug|x64.Build.0 = Debug|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Release|x86.ActiveCfg = Release|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Release|x86.Build.0 = Release|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Release|x64.ActiveCfg = Release|Any CPU
+		{5791F138-C913-4A76-A365-A7AF1AC1B673}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

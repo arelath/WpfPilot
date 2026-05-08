@@ -8,27 +8,23 @@ using WpfPilot.Utility.WindowsAPI;
 
 internal static class Injector
 {
-	public static void InjectAppDriver(WpfProcess process, string pipeName, string dllRootDirectory)
+	public static void InjectAppDriver(WpfProcess process, string pipeName, string dllRootDirectory, string? payloadStartupArguments = null)
 	{
 		if (process.Process.HasExited)
 		{
-			if (process.Process.ExitCode != 0)
-				ProcessUtility.ThrowOnAppErrorCode(process.Process.ExitCode, pipeName); // App crashed.
+			var exitCode = GetExitCode(process.Process);
+			if (exitCode != 0)
+				ProcessUtility.ThrowOnAppErrorCode(exitCode, pipeName); // App crashed.
 			else
 				return; // Nothing to inject into.
 		}
 
-		var injectorExe = process.Architecture switch
-		{
-			"x64" => Path.Combine(dllRootDirectory, @"WpfPilotResources\x64\WpfPilot.Injector.exe"),
-			"x86" => Path.Combine(dllRootDirectory, @"WpfPilotResources\x86\WpfPilot.Injector.exe"),
-			_ => throw new NotImplementedException($"Process with architecture `{process.Architecture}` is unsupported."),
-		};
+		var injectorExe = ResolveInjectorExe(process.Architecture, dllRootDirectory);
 
 		var isElevated = NativeMethods.IsProcessElevated(process.Process);
 		var processStartInfo = new ProcessStartInfo(injectorExe)
 		{
-			Arguments = $"{pipeName}?{dllRootDirectory}?{process.Id}",
+			Arguments = BuildInjectorArguments(pipeName, dllRootDirectory, process.Id, payloadStartupArguments),
 			UseShellExecute = false,
 			CreateNoWindow = true,
 			WindowStyle = ProcessWindowStyle.Hidden,
@@ -40,5 +36,41 @@ internal static class Injector
 		injector?.WaitForExit();
 		if (injector?.ExitCode != 0)
 			throw new InvalidOperationException(injector?.StandardError.ReadToEnd());
+	}
+
+	internal static string BuildInjectorArguments(string pipeName, string dllRootDirectory, int processId, string? payloadStartupArguments = null)
+	{
+		var arguments = $"{pipeName}?{dllRootDirectory}?{processId}";
+		if (!string.IsNullOrWhiteSpace(payloadStartupArguments))
+			arguments += $"?{payloadStartupArguments}";
+
+		return arguments;
+	}
+
+	internal static string ResolveInjectorExe(string architecture, string dllRootDirectory)
+	{
+		var architectureFolder = architecture switch
+		{
+			"x64" => "x64",
+			"x86" => "x86",
+			_ => throw new NotImplementedException($"Process with architecture `{architecture}` is unsupported."),
+		};
+		var contentFilePath = Path.Combine(dllRootDirectory, $@"contentFiles\any\any\WpfPilotResources\{architectureFolder}\WpfPilot.Injector.exe");
+		if (File.Exists(contentFilePath))
+			return contentFilePath;
+
+		return Path.Combine(dllRootDirectory, $@"WpfPilotResources\{architectureFolder}\WpfPilot.Injector.exe");
+	}
+
+	private static int GetExitCode(Process process)
+	{
+		try
+		{
+			return process.ExitCode;
+		}
+		catch (InvalidOperationException)
+		{
+			return 0;
+		}
 	}
 }

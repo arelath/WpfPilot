@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 public static class Injector
 {
-	public static void InjectAppDriver(WpfProcess process, string pipeName, string dllRootDirectory)
+	public static void InjectAppDriver(WpfProcess process, string pipeName, string dllRootDirectory, string? payloadStartupArguments = null)
 	{
 		/**
 		 * `WpfPilot.InjectionDll.(x86|x64).dll` is loaded into the remote process which then injects and executes the AppDriver automation DLL.
@@ -29,7 +29,7 @@ public static class Injector
 			appDriverPayloadDllPath,
 			"WpfPilot.AppDriverPayload.AppDriverPayload",
 			"StartAppDriver",
-			$"{pipeName}?{dllRootDirectory}",
+			BuildPayloadArguments(pipeName, dllRootDirectory, payloadStartupArguments),
 			Path.GetTempFileName(),
 		};
 		var stringForRemoteProcess = string.Join("<|>", parameters);
@@ -109,6 +109,15 @@ public static class Injector
 		}
 	}
 
+	public static string BuildPayloadArguments(string pipeName, string dllRootDirectory, string? payloadStartupArguments = null)
+	{
+		var arguments = $"{pipeName}?{dllRootDirectory}";
+		if (!string.IsNullOrWhiteSpace(payloadStartupArguments))
+			arguments += $"?{payloadStartupArguments}";
+
+		return arguments;
+	}
+
 	public static Tuple<string, string, string> GetDllPaths(string architecture, string dllRootDirectory)
 	{
 		var injectorDllName = architecture switch
@@ -117,10 +126,19 @@ public static class Injector
 			"x86" => "WpfPilot.InjectionDll.x86.dll",
 			_ => throw new NotImplementedException(architecture),
 		};
-		var injectorDllPath = Path.Combine(dllRootDirectory, $@"WpfPilotResources\{injectorDllName}");
+		var injectorDllPath = ResolveResourcePath(dllRootDirectory, injectorDllName);
 		var appDriverPayloadDllPath = Path.Combine(dllRootDirectory, "WpfPilot.dll");
 
 		return new Tuple<string, string, string>(injectorDllName, injectorDllPath, appDriverPayloadDllPath);
+	}
+
+	private static string ResolveResourcePath(string dllRootDirectory, string fileName)
+	{
+		var contentFilePath = Path.Combine(dllRootDirectory, $@"contentFiles\any\any\WpfPilotResources\{fileName}");
+		if (File.Exists(contentFilePath))
+			return contentFilePath;
+
+		return Path.Combine(dllRootDirectory, $@"WpfPilotResources\{fileName}");
 	}
 
 	/// <summary>

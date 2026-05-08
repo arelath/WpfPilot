@@ -21,10 +21,10 @@ public static class AppDriverPayload
 	{
 		Log.Info($"Loading {nameof(AppDriverPayload)} into target process.");
 
-		// Eg `pid-123-{guid}?C:\code\WpfApp\TestSuite\`
-		var split = args.Split('?');
-		var pipeName = split[0];
-		var dllPath = split[1];
+		// Eg `pid-123-{guid}?C:\code\WpfApp\TestSuite\` or `pid-123?C:\code\WpfApp\TestSuite\?mode=ReusableCli`
+		var startupOptions = AppDriverPayloadStartupOptions.Parse(args);
+		var pipeName = startupOptions.PipeName;
+		var dllPath = startupOptions.DllPath;
 
 		var testRun = RunOnUIThread(rootObject => Task.FromResult(true));
 		if (testRun == UIThreadRunResult.Unable)
@@ -49,11 +49,18 @@ public static class AppDriverPayload
 
 		LoadDependencies(dllPath);
 
-		var thread = new Thread(() => CommandLoop(pipeName))
+		if (startupOptions.IsReusableCliMode)
 		{
-			IsBackground = true
-		};
-		thread.Start();
+			ReusablePipeSessionRegistry.GetOrStart(pipeName);
+		}
+		else
+		{
+			var thread = new Thread(() => CommandLoop(pipeName))
+			{
+				IsBackground = true
+			};
+			thread.Start();
+		}
 
 		Log.Info($"Successfully injected {nameof(AppDriverPayload)} into App");
 		return 0;
@@ -73,72 +80,93 @@ public static class AppDriverPayload
 			lock (loopLock)
 			{
 				var command = channel.WaitForNextCommand();
-
-				var cts = new CancellationTokenSource();
-
-				// Calculate appropriate timeout for the command.
-				var timeoutMs = PropInfo.GetPropertyValue(command.Value, "TimeoutMs") is int timeout ? timeout : 1_000;
-				if (command.Value.Kind == nameof(GetVisualTreeCommand) || command.Value.Kind == nameof(ScreenshotCommand))
-				{
-					timeoutMs = 5_000;
-				}
-
-				// Check if a dialog was opened with `ShowDialog` or a command timeout occurred and early return if so.
-				Task<UIThreadRunResult> showDialogCheckerTask = RunOnStaThread(async () => await CheckIfShowDialogCalledOrTimeout(timeoutMs, cts.Token));
-
-				Task<UIThreadRunResult> ranOnUIThreadTask = Task.Run(() => RunOnUIThread(async rootObject =>
-				{
-					var propNames = command.Value?.Kind == nameof(GetVisualTreeCommand) ?
-						PropInfo.GetPropertyValue(command.Value, "PropNames") :
-						new HashSet<string>();
-
-					var treeService = new TreeService(propNames ?? new HashSet<string>());
-					treeService.Construct(rootObject, null, omitChildren: false);
-
-					AppHooks.EnsureHooked();
-
-					try
-					{
-						await ProcessCommand(command, treeService);
-					}
-					catch (Exception e)
-					{
-						command.Respond(new { Error = e.ToString() });
-					}
-				}));
-
-				var firstCompleted = Task.WhenAny(ranOnUIThreadTask, showDialogCheckerTask).GetAwaiter().GetResult();
-				var result = firstCompleted.GetAwaiter().GetResult();
-
-				// Ensure task is cleaned up before continuing.
-				cts.Cancel();
-				showDialogCheckerTask?.GetAwaiter().GetResult();
-				AppHooks.ShowDialogCalled = false;
-
-				// Lost access to UI thread, so we need to reinject or exit.
-				if (result == UIThreadRunResult.Unable)
+				if (ProcessCommandWithUi(command) == UIThreadRunResult.Unable)
 				{
 					channel.Dispose();
 					return;
 				}
-
-				if (result == UIThreadRunResult.Pending && !command.CheckHasResponded())
-				{
-					command.Respond(new { Value = "PendingResult" });
-				}
-
-				// Even though ranOnUIThread has returned, there may still be async work to do, since it will return when the first await is hit, NOT when the async work is done.
-				// We are only finished when `command.CheckHasResponded()` is true.
-				while (!command.CheckHasResponded())
-					Task.Delay(10).GetAwaiter().GetResult();
 			}
 		}
 	}
 
-	internal static async Task ProcessCommand(Command command, TreeService treeService)
+	internal static UIThreadRunResult ProcessCommandWithUi(Command command, ReusablePipeSession? reusableSession = null)
 	{
-		switch (command.Value.Kind)
+		var commandKind = GetCommandKind(command);
+		if (commandKind == nameof(HelloCommand))
 		{
+			HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null);
+			return UIThreadRunResult.Finished;
+		}
+
+		if (commandKind == nameof(PipeStatusCommand))
+		{
+			PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
+			return UIThreadRunResult.Finished;
+		}
+
+		var cts = new CancellationTokenSource();
+
+		// Calculate appropriate timeout for the command.
+		var timeoutMs = PropInfo.GetPropertyValue(command.Value, "TimeoutMs") is int timeout ? timeout : 1_000;
+		if (commandKind == nameof(GetVisualTreeCommand) || commandKind == nameof(ScreenshotCommand))
+		{
+			timeoutMs = 5_000;
+		}
+
+		// Check if a dialog was opened with `ShowDialog` or a command timeout occurred and early return if so.
+		Task<UIThreadRunResult> showDialogCheckerTask = RunOnStaThread(async () => await CheckIfShowDialogCalledOrTimeout(timeoutMs, cts.Token));
+
+		Task<UIThreadRunResult> ranOnUIThreadTask = Task.Run(() => RunOnUIThread(async rootObject =>
+		{
+			var propNames = commandKind == nameof(GetVisualTreeCommand) ?
+				PropInfo.GetPropertyValue(command.Value, "PropNames") :
+				new HashSet<string>();
+
+			var treeService = new TreeService(propNames ?? new HashSet<string>());
+			treeService.Construct(rootObject, null, omitChildren: false);
+
+			AppHooks.EnsureHooked();
+
+			try
+			{
+				await ProcessCommand(command, treeService, reusableSession);
+			}
+			catch (Exception e)
+			{
+				command.Respond(new { Error = e.ToString() });
+			}
+		}));
+
+		var firstCompleted = Task.WhenAny(ranOnUIThreadTask, showDialogCheckerTask).GetAwaiter().GetResult();
+		var result = firstCompleted.GetAwaiter().GetResult();
+
+		// Ensure task is cleaned up before continuing.
+		cts.Cancel();
+		showDialogCheckerTask?.GetAwaiter().GetResult();
+		AppHooks.ShowDialogCalled = false;
+
+		if (result == UIThreadRunResult.Pending && !command.CheckHasResponded())
+		{
+			command.Respond(new { Value = "PendingResult" });
+		}
+
+		// Even though ranOnUIThread has returned, there may still be async work to do, since it will return when the first await is hit, NOT when the async work is done.
+		// We are only finished when `command.CheckHasResponded()` is true.
+		while (!command.CheckHasResponded() && result != UIThreadRunResult.Unable)
+			Task.Delay(10).GetAwaiter().GetResult();
+
+		return result;
+	}
+
+	internal static async Task ProcessCommand(Command command, TreeService treeService, ReusablePipeSession? reusableSession = null)
+	{
+		var commandKind = GetCommandKind(command);
+		switch (commandKind)
+		{
+			case nameof(PingCommand):
+				Log.Info("Processing Ping command", command.Value);
+				PingCommand.Process(command, treeService);
+				break;
 			case nameof(InvokeCommand):
 				Log.Info("Processing Invoke command", command.Value);
 				await InvokeCommand.ProcessAsync(command, treeService.RootTreeItem);
@@ -163,11 +191,31 @@ public static class AppDriverPayload
 				Log.Info("Processing Screenshot command", command.Value);
 				ScreenshotCommand.Process(command, treeService.RootTreeItem);
 				break;
+			case nameof(HelloCommand):
+				Log.Info("Processing Hello command", command.Value);
+				HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null);
+				break;
+			case nameof(PipeStatusCommand):
+				Log.Info("Processing PipeStatus command", command.Value);
+				PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
+				break;
 			default:
-				Log.Info($"Unsupported command kind received: {command.Value.Kind}");
-				command.Respond(new { Error = $"Unsupported command kind: {command.Value.Kind}" });
+				Log.Info($"Unsupported command kind received: {commandKind}");
+				command.Respond(new { Error = $"Unsupported command kind: {commandKind}" });
 				break;
 		}
+	}
+
+	private static string GetCommandKind(Command command)
+	{
+		if (command.Value is IDictionary<string, object> dictionary &&
+			dictionary.TryGetValue("Kind", out var dictionaryKind) &&
+			dictionaryKind is not null)
+		{
+			return dictionaryKind.ToString() ?? string.Empty;
+		}
+
+		return PropInfo.GetPropertyValue(command.Value, "Kind")?.ToString() ?? string.Empty;
 	}
 
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)

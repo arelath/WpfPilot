@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using WpfPilot;
 using WpfPilot.ExampleApp;
+using WpfPilot.Interop;
 using WpfPilot.Tests.TestUtility;
 using WpfPilot.Utility.WpfUtility;
 
@@ -53,6 +54,42 @@ public sealed class AppDriverTests : AppTestBase
 		appDriverAttachByName.Dispose();
 		WaitUntil(() => Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault() == null);
 		Assert.IsNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
+	}
+
+	[Test]
+	public void NonOwningAppConnectionDisposeDoesNotKillTargetProcess()
+	{
+		var process = Process.Start(new ProcessStartInfo(ExePath));
+		Assert.IsNotNull(process);
+
+		try
+		{
+			var options = new AppDriverOptions
+			{
+				OwnsProcess = false,
+				PipeName = $"non-owning-{process!.Id}-{Guid.NewGuid()}",
+				ReusesPipe = true,
+			};
+
+			using (var connection = AppConnection.CreateInjected(new WpfProcess(process), options))
+			{
+				Assert.False(connection.OwnsProcess);
+				Assert.True(connection.ReusesPipe);
+				Assert.AreEqual(options.PipeName, connection.PipeName);
+			}
+
+			process.Refresh();
+			Assert.False(process.HasExited);
+		}
+		finally
+		{
+			process!.Refresh();
+			if (!process.HasExited)
+			{
+				process.Kill();
+				process.WaitForExit();
+			}
+		}
 	}
 
 	[Test]

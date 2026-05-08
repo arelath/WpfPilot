@@ -14,3 +14,5 @@ using System.Runtime.InteropServices;
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("b2ede0b4-afed-44d4-8a8c-a78116a06e92")]
 [assembly: InternalsVisibleTo("WpfPilot.Tests")]
+[assembly: InternalsVisibleTo("WpfPilot.Cli")]
+[assembly: InternalsVisibleTo("WpfPilot.Cli.Tests")]

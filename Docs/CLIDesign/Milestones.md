@@ -15,7 +15,7 @@ without changing target-process runtime behavior yet.
 
 Tasks:
 
-- [ ] Scaffold the CLI and CLI test projects.
+- [x] Scaffold the CLI and CLI test projects.
   - Do: add `WpfPilot.Cli` as an executable project, add `WpfPilot.Cli.Tests`,
     reference `WpfPilot`, choose the command parser package, and include both
     projects in solution/build orchestration.
@@ -27,7 +27,7 @@ Tasks:
   - Tests: `msbuild WpfPilot.sln` or `.\build.ps1 build` compiles the new
     projects; add an empty smoke test project run if needed.
 
-- [ ] Build the command tree and shared option binding.
+- [x] Build the command tree and shared option binding.
   - Do: define the root command and planned subcommands: `processes`, `ping`,
     `pipe status`, `tree`, `find`, `node`, `props`, `selectors`, `screenshot`,
     `wait`, `stream`, `click`, `focus`, `type`, `key`, `set`, `raise`, and
@@ -38,7 +38,7 @@ Tasks:
   - Tests: add `WpfPilot.Cli.Tests/CommandParsingTests.cs` to verify command
     names, aliases/options, invalid option combinations, and help/usage wiring.
 
-- [ ] Add target selection and process discovery contracts.
+- [x] Add target selection and process discovery contracts.
   - Do: represent `--pid`, `--process`, `--window-title`, and `--pipe-id`;
     enforce exactly one target selector for app-attaching commands; implement
     `processes` without injecting into target processes.
@@ -49,7 +49,7 @@ Tasks:
     missing targets, ambiguous matches, `--wpf-only` filtering, and target
     metadata shape.
 
-- [ ] Add stable CLI response and error contracts.
+- [x] Add stable CLI response and error contracts.
   - Do: implement the JSON envelope with `ok`, `command`, `timestampUtc`,
     `target`, `data`, `error`, and `diagnostics`; keep stdout machine-readable
     and diagnostics on stderr; map known error codes to documented process exit
@@ -61,7 +61,7 @@ Tasks:
     success/error JSON shape, pretty JSON, diagnostics behavior, and exit codes
     `0` through `10`.
 
-- [ ] Add no-op command handlers for the planned command surface.
+- [x] Add no-op command handlers for the planned command surface.
   - Do: create handler classes with typed option models and stable
     not-implemented responses so later milestones fill behavior without
     reshaping public CLI syntax.
@@ -78,7 +78,7 @@ behavior.
 
 Tasks:
 
-- [ ] Introduce a shared app connection abstraction below `AppDriver`.
+- [x] Introduce a shared app connection abstraction below `AppDriver`.
   - Do: move process, pipe client, ownership, and reusable-pipe state into an
     internal `AppConnection` or equivalent. `AppDriver` should wrap it with the
     same public behavior it has today.
@@ -88,7 +88,7 @@ Tasks:
   - Tests: existing `AppDriverTests` still pass; add assertions that
     `AppDriver.Launch` owns and kills launched apps exactly as before.
 
-- [ ] Add non-owning reusable attach options without changing default APIs.
+- [x] Add non-owning reusable attach options without changing default APIs.
   - Do: add internal options or a future public `AppDriverOptions` shape for
     ownership, pipe reuse, custom pipe names, and injection timeout. Default
     `AppDriver.Launch` and `AppDriver.AttachTo` behavior must remain unchanged.
@@ -97,7 +97,7 @@ Tasks:
   - Tests: add or extend `AppDriverTests` to verify non-owning/reusable cleanup
     closes the pipe but does not kill an attached target process.
 
-- [ ] Add deterministic CLI pipe naming and attach options.
+- [x] Add deterministic CLI pipe naming and attach options.
   - Do: centralize `wpfpilot-cli-v1-pid-{processId}` naming and optional
     `--pipe-id` overrides; keep random pipe names for the existing one-off test
     path.
@@ -107,7 +107,7 @@ Tasks:
   - Tests: add unit tests for default names, custom pipe IDs, invalid pipe IDs,
     and uniqueness across process IDs.
 
-- [ ] Extend injection argument plumbing for reusable CLI mode.
+- [x] Extend injection argument plumbing for reusable CLI mode.
   - Do: carry optional payload startup arguments such as
     `pipeName?dllPath?mode=ReusableCli` from managed code through the injector
     launcher into the native injection DLL.
@@ -124,7 +124,7 @@ processes and stays idle until explicitly asked to work.
 
 Tasks:
 
-- [ ] Parse payload startup mode and branch between one-off and reusable paths.
+- [x] Parse payload startup mode and branch between one-off and reusable paths.
   - Do: keep the existing test command loop when no mode is provided; start or
     reuse the CLI session when `mode=ReusableCli` is present.
   - Files: edit `WpfPilot/AppDriverPayload/AppDriverPayload.cs`; add
@@ -133,7 +133,7 @@ Tasks:
   - Tests: add `WpfPilot.Tests/ReusablePipeSessionTests.cs` for mode parsing,
     one-off compatibility, and session lookup by pipe name.
 
-- [ ] Implement a reusable named pipe server.
+- [x] Implement a reusable named pipe server.
   - Do: accept one active client at a time, process commands sequentially,
     treat disconnects as normal, then wait for the next client on the same pipe.
     If extending `NamedPipeServer`, keep the existing behavior intact.
@@ -143,7 +143,7 @@ Tasks:
     disconnect-before-command, command response framing, and one-command-at-a
     time behavior.
 
-- [ ] Guard duplicate reusable injections.
+- [x] Guard duplicate reusable injections.
   - Do: maintain a static registry keyed by reusable pipe name so repeated
     injection attempts do not start multiple listeners in the same target
     process.
@@ -152,7 +152,7 @@ Tasks:
   - Tests: integration test two CLI-style attach attempts against the same
     `WpfPilot.ExampleApp` process and verify one installed listener handles both.
 
-- [ ] Prove the listener is idle and cheap while disconnected.
+- [x] Prove the listener is idle and cheap while disconnected.
   - Do: ensure idle mode only waits for pipe clients/commands and maintains tiny
     metadata. It must not rebuild the visual tree, poll the dispatcher, capture
     screenshots, subscribe to events, or send messages without a client.
@@ -168,7 +168,7 @@ compatibility, and inspect reusable listener state.
 
 Tasks:
 
-- [ ] Add target-side session protocol commands.
+- [x] Add target-side session protocol commands.
   - Do: implement `HelloCommand`, `PingCommand`, and `PipeStatusCommand`.
     `HelloCommand` returns protocol version, payload version, pipe name, and
     `IsReusable`; `PingCommand` verifies app-root inspection; `PipeStatusCommand`
@@ -179,7 +179,7 @@ Tasks:
   - Tests: add protocol tests for successful handshake, protocol mismatch,
     ping root-count metadata, status values, and target-process exit handling.
 
-- [ ] Implement `CliAppSession` connect-or-inject behavior.
+- [x] Implement `CliAppSession` connect-or-inject behavior.
   - Do: resolve the target, try the deterministic pipe first, inject only when
     allowed and needed, perform `HelloCommand`, send normal request/response
     commands, and dispose only the CLI-side pipe.
