@@ -10,6 +10,11 @@ return BuildRunner.Execute(args, build =>
 		new DotNetBuildSettings
 		{
 			SolutionPlatform = "x86", // Injector will auto build for x64 after x86 is done.
+			// Required for the native injection DLL project.
+			MSBuildSettings = new MSBuildSettings
+			{
+				Version = MSBuildVersion.VS2022,
+			},
 			NuGetApiKey = Environment.GetEnvironmentVariable("NUGET_API_KEY"),
 			PackageSettings = new DotNetPackageSettings
 			{

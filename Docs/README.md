@@ -6,6 +6,8 @@ test.
 
 - [Architecture](Architecture.md) describes the projects, runtime roles,
   startup path, important classes, and design decisions.
+- [How to Build and Test](HowToBuildAndTest.md) explains the Visual Studio
+  MSBuild build path, prerequisites, and test commands for each target framework.
 - [Protocol](Protocol.md) describes the named pipe transport, message packing,
   request and response shapes, command schemas, and status/error values.
 - [CLI Design](CLIDesign/README.md) proposes a command line tool for LLM agents
