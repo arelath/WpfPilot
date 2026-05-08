@@ -215,6 +215,11 @@ Common options:
 The CLI should write the primary response to stdout. Diagnostics and verbose
 logs should go to stderr so agents can parse stdout safely.
 
+`--debug` adds diagnostic lines to the JSON `diagnostics` array and mirrors
+them to stderr. For expected, stable CLI errors this includes command and error
+code details rather than stack traces; unexpected process-level failures may
+still be reported by the host runtime.
+
 ## Build Artifact
 
 `WpfPilot.Cli` is built by the solution and published intentionally as a
@@ -600,9 +605,9 @@ Options:
 --name <text>                    Shortcut for --prop Name=<text>.
 --automation-id <text>           Shortcut for --prop AutomationProperties.AutomationId=<text>.
 --text <text>                    Match Text or Content.
---prop <name=value>              Exact property match. Can be repeated.
---contains <name=value>          Property substring match. Can be repeated.
---regex <name=pattern>           Property regex match. Can be repeated.
+--prop <name=value;...>          Semicolon-separated exact property filters.
+--contains <name=value;...>      Semicolon-separated property contains filters.
+--regex <name=pattern;...>       Semicolon-separated property regex filters.
 --visible                        Require IsVisible=true when available.
 --enabled                        Require IsEnabled=true when available.
 --case-sensitive                 Default: false.
@@ -1003,13 +1008,19 @@ For selector targeting, action commands can reuse the `find` filter options:
 
 ```text
 --type <name>
+--type-contains <text>
 --name <text>
 --automation-id <text>
 --text <text>
 --prop <name=value>
 --contains <name=value>
 --regex <name=pattern>
+--case-sensitive
 ```
+
+`type --text` is the text payload to send. For `type` selector targeting, use
+`--contains Text=<text>` or `--regex Text=<pattern>` instead of selector
+`--text`.
 
 Default action resolution should require exactly one match. If multiple nodes
 match, return `ambiguous-target` and include the first few candidates. Options:
@@ -1141,17 +1152,22 @@ Usage:
 
 ```powershell
 WpfPilot.Cli.exe type --pid 1234 --target-id <id> --text "Hello world"
+WpfPilot.Cli.exe type --pid 1234 --text "Hello foreground"
 ```
 
 Options:
 
 ```text
 --text <text>            Required.
---target-id <id>         Optional target to focus before typing.
---target-id <guid>       Required for element mode unless selector filters are used.
---clear-first            Set Text="" before typing when supported.
---after none|target|tree Default: target.
+--target-id <guid>       Optional target to focus before typing.
+--clear-first            Clear the target first when a target or selector is used.
+--after none|target|tree Default: none.
 ```
+
+When no `--target-id` or selector filter is provided, `type` sends physical
+keyboard text to the currently focused element in the target process. In that
+mode the command does not include a `TargetId` in the payload and `--clear-first`
+has no target to clear.
 
 Expected response:
 
@@ -1364,8 +1380,12 @@ WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --operation Focus
 Advanced form:
 
 ```powershell
-WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --code "<advanced-payload>" --allow-arbitrary-invoke
+WpfPilot.Cli.exe invoke --pid 1234 --target-id <id> --code '{"Type":"p:Eval","ExpressionJson":"<expression-json>"}' --allow-arbitrary-invoke
 ```
+
+`--code` is parsed as a JSON object payload before it is sent to the target. The
+current supported shape is the serialized WpfPilot Eval payload with `Type` set
+to `p:Eval` and `ExpressionJson` containing the expression serializer output.
 
 Expected response:
 
@@ -1407,13 +1427,13 @@ flag and should never be enabled by default in agent-facing workflows.
 JSON should be the default. `--format text` is for humans:
 
 ```text
-OK tree pid=1234 nodes=3
-AppRoots 7d9c8b9d
-  MainWindow Title="ExampleApp" 53e4c0c4
-    Button Name="HelloWorldButton" Content="Click here" 6f0cc4c7
+OK tree
+ERROR find no-match: No matching node was found.
 ```
 
-Agents should prefer JSON.
+The current text output is a compact status line, not a full tree or table
+renderer. Diagnostics, when present, are still written to stderr. Agents should
+prefer JSON.
 
 ## Protocol Usage
 

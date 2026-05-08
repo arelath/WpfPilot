@@ -12,12 +12,15 @@ public sealed class TargetResolverTests
 	[Test]
 	public void ResolvesByPid()
 	{
-		var resolver = CreateResolver();
+		var source = CreateSource();
+		var resolver = new TargetResolver(source);
 
 		var target = resolver.Resolve(new TargetSelector(200, null, null, null));
 
 		Assert.AreEqual(200, target.Pid);
 		Assert.AreEqual("BetaApp", target.ProcessName);
+		Assert.AreEqual(1, source.GetProcessCalls);
+		Assert.AreEqual(0, source.GetProcessesCalls);
 	}
 
 	[Test]
@@ -105,10 +108,15 @@ public sealed class TargetResolverTests
 
 	private static TargetResolver CreateResolver()
 	{
-		return new TargetResolver(new FakeProcessSnapshotSource(
+		return new TargetResolver(CreateSource());
+	}
+
+	private static FakeProcessSnapshotSource CreateSource()
+	{
+		return new FakeProcessSnapshotSource(
 			new TargetInfo(100, "AlphaApp", "Alpha Main", "x64", "dotnet", true),
 			new TargetInfo(200, "BetaApp", "Beta Settings", "x64", "netframework", true),
-			new TargetInfo(300, "GammaService", null, "x64", "unknown", false)));
+			new TargetInfo(300, "GammaService", null, "x64", "unknown", false));
 	}
 
 	private sealed class FakeProcessSnapshotSource : IProcessSnapshotSource
@@ -120,8 +128,18 @@ public sealed class TargetResolverTests
 
 		public IReadOnlyList<TargetInfo> GetProcesses()
 		{
+			GetProcessesCalls++;
 			return Processes;
 		}
+
+		public TargetInfo? GetProcess(int pid)
+		{
+			GetProcessCalls++;
+			return Processes.FirstOrDefault(x => x.Pid == pid);
+		}
+
+		public int GetProcessCalls { get; private set; }
+		public int GetProcessesCalls { get; private set; }
 
 		private IReadOnlyList<TargetInfo> Processes { get; }
 	}

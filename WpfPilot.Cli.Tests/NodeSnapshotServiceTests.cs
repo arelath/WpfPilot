@@ -27,6 +27,17 @@ public sealed class NodeSnapshotServiceTests
 		Assert.IsNull(new NodeSnapshotService().GetNode(CreateTree(), new NodeSnapshotOptions("missing", false, false, false)));
 	}
 
+	[Test]
+	public void GetNodeLimitsSubtreeDepth()
+	{
+		var result = new NodeSnapshotService().GetNode(
+			CreateTree(),
+			new NodeSnapshotOptions("root", IncludeAncestors: false, IncludeChildren: false, IncludeSubtree: true, SubtreeDepth: 1));
+
+		Assert.IsNotNull(result);
+		Assert.AreEqual(new[] { "panel" }, ToIds(result!.Subtree));
+	}
+
 	private static IReadOnlyList<string> ToIds(IEnumerable<TreeNodeResult> nodes)
 	{
 		var ids = new List<string>();

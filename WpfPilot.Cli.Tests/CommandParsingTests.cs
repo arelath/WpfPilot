@@ -1,5 +1,6 @@
 namespace WpfPilot.Cli.Tests;
 
+using System.CommandLine;
 using System.Linq;
 using NUnit.Framework;
 using WpfPilot.Cli.Commands;
@@ -104,22 +105,80 @@ public sealed class CommandParsingTests
 	}
 
 	[Test]
+	public void ReadOnlyGapOptionsBind()
+	{
+		var definition = CliRootCommand.Create();
+
+		var tree = definition.Root.Parse("tree --pid 123 --root node-1 --include-path --props none", new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(tree.Errors);
+		Assert.AreEqual("node-1", tree.GetValue(definition.TreeOptions.Root));
+		Assert.True(tree.GetValue(definition.TreeOptions.IncludePath));
+		Assert.AreEqual("none", tree.GetValue(definition.TreeOptions.Properties));
+
+		var node = definition.Root.Parse("node --pid 123 --target-id node-1 --props default --subtree-depth 2", new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(node.Errors);
+		Assert.AreEqual("default", node.GetValue(definition.NodeOptions.Properties));
+		Assert.AreEqual(2, node.GetValue(definition.NodeOptions.SubtreeDepth));
+
+		var find = definition.Root.Parse("find --pid 123 --name Save --include path,properties,children,ancestors", new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(find.Errors);
+		Assert.AreEqual("path,properties,children,ancestors", find.GetValue(definition.FindOptions.Include));
+
+		var propertyFilters = definition.Root.Parse("find --pid 123 --prop Name=Save;Role=Primary --contains Content=Save;Name=SaveButton --regex Name=^Save", new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(propertyFilters.Errors);
+		Assert.AreEqual("Name=Save;Role=Primary", propertyFilters.GetValue(definition.FindOptions.PropertyEquals));
+	}
+
+	[Test]
 	public void ActionSelectorOptionsBindOnTargetedActions()
 	{
 		var definition = CliRootCommand.Create();
-		var commands = new[]
+		var cases = new[]
 		{
-			"click --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled",
-			"focus --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled",
-			"set --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --property Text --value hi",
-			"raise --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --event Click",
-			"invoke --pid 123 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --operation Focus",
+			new ActionSelectorCase(
+				"click --pid 123 --target-id node-1 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled",
+				definition.ClickOptions.Selector,
+				"Button",
+				"But",
+				IncludeText: true),
+			new ActionSelectorCase(
+				"focus --pid 123 --target-id node-1 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled",
+				definition.FocusOptions.Selector,
+				"Button",
+				"But",
+				IncludeText: true),
+			new ActionSelectorCase(
+				"set --pid 123 --target-id node-1 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --property Text --value hi",
+				definition.SetOptions.Selector,
+				"Button",
+				"But",
+				IncludeText: true),
+			new ActionSelectorCase(
+				"raise --pid 123 --target-id node-1 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --event Click",
+				definition.RaiseOptions.Selector,
+				"Button",
+				"But",
+				IncludeText: true),
+			new ActionSelectorCase(
+				"invoke --pid 123 --target-id node-1 --type Button --type-contains But --name SaveButton --automation-id save --text Save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --operation Focus",
+				definition.InvokeOptions.Selector,
+				"Button",
+				"But",
+				IncludeText: true),
+			new ActionSelectorCase(
+				"type --pid 123 --target-id node-1 --type TextBox --type-contains Text --name SaveButton --automation-id save --prop Role=Primary --contains Content=Save --regex Name=^Save --case-sensitive --first --index 0 --require-visible --require-enabled --text typed",
+				definition.TypeOptions.Selector,
+				"TextBox",
+				"Text",
+				IncludeText: false),
 		};
 
-		foreach (var command in commands)
+		foreach (var actionCase in cases)
 		{
+			var command = actionCase.CommandLine;
 			var result = definition.Root.Parse(command, new System.CommandLine.ParserConfiguration());
 			Assert.IsEmpty(result.Errors, command);
+			AssertElementSelectorValues(result, actionCase.SelectorOptions, actionCase.Type, actionCase.TypeContains, actionCase.IncludeText, command);
 		}
 	}
 
@@ -131,6 +190,11 @@ public sealed class CommandParsingTests
 		Assert.IsEmpty(type.Errors);
 		Assert.AreEqual("hello", type.GetValue(definition.TypeOptions.Text));
 		Assert.True(type.GetValue(definition.TypeOptions.ClearFirst));
+
+		var typeSelector = definition.Root.Parse(
+			"type --pid 123 --type TextBox --type-contains Text --name TextBox1 --automation-id textBox --prop Name=TextBox1 --contains Text=Hello --regex Name=^Text --case-sensitive --first --index 0 --require-visible --require-enabled --text hello",
+			new System.CommandLine.ParserConfiguration());
+		Assert.IsEmpty(typeSelector.Errors);
 
 		var key = definition.Root.Parse("key --pid 123 --keys LeftCtrl+A,Enter --foreground --delay-ms 25", new System.CommandLine.ParserConfiguration());
 		Assert.IsEmpty(key.Errors);
@@ -156,4 +220,31 @@ public sealed class CommandParsingTests
 
 		Assert.IsNotEmpty(result.Errors);
 	}
+
+	private static void AssertElementSelectorValues(ParseResult result, CliElementSelectorOptions options, string type, string typeContains, bool includeText, string command)
+	{
+		Assert.AreEqual("node-1", result.GetValue(options.TargetId), command);
+		Assert.AreEqual(type, result.GetValue(options.Type), command);
+		Assert.AreEqual(typeContains, result.GetValue(options.TypeContains), command);
+		Assert.AreEqual("SaveButton", result.GetValue(options.Name), command);
+		Assert.AreEqual("save", result.GetValue(options.AutomationId), command);
+		if (includeText)
+			Assert.AreEqual("Save", result.GetValue(options.Text), command);
+
+		Assert.AreEqual("Role=Primary", result.GetValue(options.PropertyEquals), command);
+		Assert.AreEqual("Content=Save", result.GetValue(options.PropertyContains), command);
+		Assert.AreEqual("Name=^Save", result.GetValue(options.PropertyRegex), command);
+		Assert.True(result.GetValue(options.CaseSensitive), command);
+		Assert.True(result.GetValue(options.First), command);
+		Assert.AreEqual(0, result.GetValue(options.Index), command);
+		Assert.True(result.GetValue(options.RequireVisible), command);
+		Assert.True(result.GetValue(options.RequireEnabled), command);
+	}
+
+	private sealed record ActionSelectorCase(
+		string CommandLine,
+		CliElementSelectorOptions SelectorOptions,
+		string Type,
+		string TypeContains,
+		bool IncludeText);
 }

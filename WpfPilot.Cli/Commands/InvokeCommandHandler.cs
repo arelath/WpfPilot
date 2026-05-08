@@ -3,6 +3,8 @@ namespace WpfPilot.Cli.Commands;
 using System;
 using System.CommandLine;
 using System.IO;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
@@ -29,6 +31,7 @@ public sealed class InvokeCommandHandler : CommandHandlerBase
 		try
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), !string.IsNullOrWhiteSpace(code)));
+			var codePayload = string.IsNullOrWhiteSpace(code) ? null : ParseCodePayload(code!);
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
 			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, InvokeOptions.Selector);
@@ -37,7 +40,7 @@ public sealed class InvokeCommandHandler : CommandHandlerBase
 			if (string.IsNullOrWhiteSpace(code))
 				command["Operation"] = operation!;
 			else
-				command["Code"] = code!;
+				command["Code"] = codePayload!;
 
 			command["TimeoutMs"] = attach.TimeoutMs;
 			var result = session.Send(command, attach.TimeoutMs);
@@ -52,6 +55,10 @@ public sealed class InvokeCommandHandler : CommandHandlerBase
 		catch (ActionGateException ex)
 		{
 			return WriteError(parseResult, "invoke", new CliError(ex.Code, ex.Message));
+		}
+		catch (ElementResolutionException ex)
+		{
+			return WriteError(parseResult, "invoke", new CliError(ex.Code, ex.Message, ex.Candidates));
 		}
 		catch (TargetResolutionException ex)
 		{
@@ -68,6 +75,18 @@ public sealed class InvokeCommandHandler : CommandHandlerBase
 		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
 		{
 			return WriteError(parseResult, "invoke", new CliError("target-exited", ex.Message));
+		}
+	}
+
+	private static JObject ParseCodePayload(string code)
+	{
+		try
+		{
+			return JObject.Parse(code);
+		}
+		catch (JsonException ex)
+		{
+			throw new ArgumentException("`--code` must be a valid JSON object payload.", ex);
 		}
 	}
 

@@ -41,27 +41,36 @@ public sealed class NodeCommandHandler : CommandHandlerBase
 		if (string.IsNullOrWhiteSpace(targetId))
 			return WriteError(parseResult, "node", new CliError("invalid-arguments", "`--target-id` is required."));
 
+		var propertySelection = GetPropertySelection(parseResult.GetValue(NodeOptions.Properties));
+		var subtreeDepth = parseResult.GetValue(NodeOptions.SubtreeDepth);
+		if (subtreeDepth.HasValue && subtreeDepth.Value < 0)
+			return WriteError(parseResult, "node", new CliError("invalid-arguments", "`--subtree-depth` must be zero or greater."));
+
+		var includeSubtree = parseResult.GetValue(NodeOptions.Subtree) || subtreeDepth.HasValue;
 		var commandOptions = new NodeCommandOptions(
 			selector,
 			attachOptions.TimeoutMs,
 			attachOptions.AllowInject,
 			attachOptions.PipeId,
 			targetId,
+			propertySelection.OutputProperties,
 			parseResult.GetValue(NodeOptions.Ancestors),
 			parseResult.GetValue(NodeOptions.Children),
-			parseResult.GetValue(NodeOptions.Subtree));
+			includeSubtree,
+			subtreeDepth);
 
 		try
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
-			var tree = FetchTree(session, attachOptions.TimeoutMs, GetNodePropertyNames());
+			var tree = FetchTree(session, attachOptions.TimeoutMs, propertySelection.OutputProperties);
 			var data = NodeSnapshotService.GetNode(
 				tree,
 				new NodeSnapshotOptions(
 					targetId,
 					parseResult.GetValue(NodeOptions.Ancestors),
 					parseResult.GetValue(NodeOptions.Children),
-					parseResult.GetValue(NodeOptions.Subtree)));
+					includeSubtree,
+					subtreeDepth ?? int.MaxValue));
 
 			if (data is null)
 				return WriteError(parseResult, "node", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
@@ -96,7 +105,7 @@ public sealed class NodeCommandHandler : CommandHandlerBase
 		if (response is not VisualTreeSnapshot snapshot)
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
 
-		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true));
+		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true, OutputProperties: propertyNames));
 	}
 
 	internal static IReadOnlyList<string> GetNodePropertyNames()
@@ -105,6 +114,17 @@ public sealed class NodeCommandHandler : CommandHandlerBase
 			.Concat(new[] { "AutomationProperties.Id", "Uid", "Header" })
 			.Distinct(StringComparer.Ordinal)
 			.ToArray();
+	}
+
+	private static PropertySelection GetPropertySelection(string? rawProperties)
+	{
+		var value = rawProperties ?? "default";
+		if (string.Equals(value, "default", StringComparison.OrdinalIgnoreCase))
+			return new PropertySelection(GetNodePropertyNames());
+		if (string.Equals(value, "none", StringComparison.OrdinalIgnoreCase))
+			return new PropertySelection(Array.Empty<string>());
+
+		return new PropertySelection(TreeCommandHandler.SplitCsv(value));
 	}
 
 	private CliNodeOptions NodeOptions { get; }
@@ -120,6 +140,8 @@ public sealed record NodeCommandOptions(
 	bool AllowInject,
 	string? PipeId,
 	string TargetId,
+	IReadOnlyList<string> Properties,
 	bool IncludeAncestors,
 	bool IncludeChildren,
-	bool IncludeSubtree);
+	bool IncludeSubtree,
+	int? SubtreeDepth);

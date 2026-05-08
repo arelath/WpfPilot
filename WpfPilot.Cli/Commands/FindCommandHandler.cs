@@ -89,7 +89,7 @@ public sealed class FindCommandHandler : CommandHandlerBase
 
 	private FindSnapshotOptions CreateFindOptions(ParseResult parseResult)
 	{
-		var include = SplitCsv(parseResult.GetValue(FindOptions.Include) ?? "path,properties");
+		var include = TreeCommandHandler.SplitCsv(parseResult.GetValue(FindOptions.Include) ?? "path,properties");
 		return new FindSnapshotOptions(
 			parseResult.GetValue(FindOptions.Type),
 			parseResult.GetValue(FindOptions.TypeContains),
@@ -104,7 +104,9 @@ public sealed class FindCommandHandler : CommandHandlerBase
 			parseResult.GetValue(FindOptions.CaseSensitive),
 			parseResult.GetValue(FindOptions.Limit),
 			include.Contains("path", StringComparer.OrdinalIgnoreCase),
-			include.Contains("properties", StringComparer.OrdinalIgnoreCase));
+			include.Contains("properties", StringComparer.OrdinalIgnoreCase),
+			include.Contains("children", StringComparer.OrdinalIgnoreCase),
+			include.Contains("ancestors", StringComparer.OrdinalIgnoreCase));
 	}
 
 	private FindCommandOptions CreateCommandOptions(
@@ -132,6 +134,8 @@ public sealed class FindCommandHandler : CommandHandlerBase
 			findOptions.Limit,
 			findOptions.IncludePath,
 			findOptions.IncludeProperties,
+			findOptions.IncludeChildren,
+			findOptions.IncludeAncestors,
 			parseResult.GetValue(FindOptions.RequireMatch));
 	}
 
@@ -167,15 +171,6 @@ public sealed class FindCommandHandler : CommandHandlerBase
 		return result;
 	}
 
-	private static IReadOnlyList<string> SplitCsv(string value)
-	{
-		return value
-			.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
-			.Select(x => x.Trim())
-			.Where(x => x.Length != 0)
-			.ToArray();
-	}
-
 	private CliFindOptions FindOptions { get; }
 	private TargetResolver TargetResolver { get; }
 	private ICliAppSessionFactory SessionFactory { get; }
@@ -202,4 +197,6 @@ public sealed record FindCommandOptions(
 	int Limit,
 	bool IncludePath,
 	bool IncludeProperties,
+	bool IncludeChildren,
+	bool IncludeAncestors,
 	bool RequireMatch);

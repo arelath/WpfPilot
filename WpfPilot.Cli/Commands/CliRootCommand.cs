@@ -53,9 +53,11 @@ public static class CliRootCommand
 		root.Add(pipe);
 		var tree = CreateHandledCommand("tree", "Return a visual tree snapshot.", parseResult => new TreeCommandHandler(commonOptions, treeOptions).Invoke(parseResult));
 		tree.Add(treeOptions.Shape);
+		tree.Add(treeOptions.Root);
 		tree.Add(treeOptions.MaxDepth);
 		tree.Add(treeOptions.Limit);
 		tree.Add(treeOptions.Properties);
+		tree.Add(treeOptions.IncludePath);
 		tree.Add(treeOptions.IncludeHidden);
 		root.Add(tree);
 		var find = CreateHandledCommand("find", "Find visual tree nodes matching filters.", parseResult => new FindCommandHandler(commonOptions, findOptions).Invoke(parseResult));
@@ -76,9 +78,11 @@ public static class CliRootCommand
 		root.Add(find);
 		var node = CreateHandledCommand("node", "Return one node by TargetId.", parseResult => new NodeCommandHandler(commonOptions, nodeOptions).Invoke(parseResult));
 		node.Add(nodeOptions.TargetId);
+		node.Add(nodeOptions.Properties);
 		node.Add(nodeOptions.Ancestors);
 		node.Add(nodeOptions.Children);
 		node.Add(nodeOptions.Subtree);
+		node.Add(nodeOptions.SubtreeDepth);
 		root.Add(node);
 
 		var props = CreateHandledCommand("props", "Return selected property values for one node.", parseResult => new PropsCommandHandler(commonOptions, propsOptions).Invoke(parseResult));
@@ -238,9 +242,11 @@ public static class CliRootCommand
 
 		return new CliTreeOptions(
 			shape,
+			CreateOption<string?>("--root", "Optional TargetId to use as the tree root."),
 			maxDepth,
 			limit,
 			properties,
+			CreateOption<bool>("--include-path", "Include generated ancestry path strings."),
 			CreateOption<bool>("--include-hidden", "Include nodes with IsVisible=false."));
 	}
 
@@ -271,11 +277,18 @@ public static class CliRootCommand
 
 	private static CliNodeOptions CreateNodeOptions()
 	{
+		var properties = CreateOption<string>("--props", "Comma-separated property names, `default`, or `none`.");
+		properties.DefaultValueFactory = _ => "default";
+
+		var subtreeDepth = CreateOption<int?>("--subtree-depth", "Include descendants up to this depth.");
+
 		return new CliNodeOptions(
 			CreateOption<string?>("--target-id", "TargetId of the node to return."),
+			properties,
 			CreateOption<bool>("--ancestors", "Include ancestor nodes."),
 			CreateOption<bool>("--children", "Include immediate child nodes."),
-			CreateOption<bool>("--subtree", "Include descendant nodes."));
+			CreateOption<bool>("--subtree", "Include descendant nodes."),
+			subtreeDepth);
 	}
 
 	private static CliPropsOptions CreatePropsOptions()
@@ -519,9 +532,11 @@ public sealed record CliProcessesOptions(Option<string?> Name, Option<bool> WpfO
 
 public sealed record CliTreeOptions(
 	Option<string> Shape,
+	Option<string?> Root,
 	Option<int> MaxDepth,
 	Option<int> Limit,
 	Option<string> Properties,
+	Option<bool> IncludePath,
 	Option<bool> IncludeHidden);
 
 public sealed record CliFindOptions(
@@ -542,9 +557,11 @@ public sealed record CliFindOptions(
 
 public sealed record CliNodeOptions(
 	Option<string?> TargetId,
+	Option<string> Properties,
 	Option<bool> Ancestors,
 	Option<bool> Children,
-	Option<bool> Subtree);
+	Option<bool> Subtree,
+	Option<int?> SubtreeDepth);
 
 public sealed record CliPropsOptions(Option<string?> TargetId, Option<string> Properties);
 

@@ -48,6 +48,19 @@ public sealed class FindSnapshotServiceTests
 		Assert.IsEmpty(limited.Matches[0].Properties);
 	}
 
+	[Test]
+	public void FindCanIncludeChildrenAndAncestors()
+	{
+		var snapshot = CreateFlatTree();
+		var service = new FindSnapshotService();
+
+		var root = service.Find(snapshot, Options(name: "Main", includeChildren: true)).Matches[0];
+		Assert.AreEqual(new[] { "save", "cancel", "hidden" }, ToIds(root.Children));
+
+		var save = service.Find(snapshot, Options(name: "SaveButton", includeAncestors: true)).Matches[0];
+		Assert.AreEqual(new[] { "root" }, ToIds(save.Ancestors!));
+	}
+
 	private static FindSnapshotOptions Options(
 		string? type = null,
 		string? typeContains = null,
@@ -62,7 +75,9 @@ public sealed class FindSnapshotServiceTests
 		bool caseSensitive = false,
 		int limit = 50,
 		bool includePath = true,
-		bool includeProperties = true)
+		bool includeProperties = true,
+		bool includeChildren = false,
+		bool includeAncestors = false)
 	{
 		return new FindSnapshotOptions(
 			type,
@@ -78,7 +93,18 @@ public sealed class FindSnapshotServiceTests
 			caseSensitive,
 			limit,
 			includePath,
-			includeProperties);
+			includeProperties,
+			includeChildren,
+			includeAncestors);
+	}
+
+	private static IReadOnlyList<string> ToIds(IEnumerable<TreeNodeResult> nodes)
+	{
+		var result = new List<string>();
+		foreach (var node in nodes)
+			result.Add(node.TargetId);
+
+		return result;
 	}
 
 	private static TreeSnapshotResult CreateFlatTree()

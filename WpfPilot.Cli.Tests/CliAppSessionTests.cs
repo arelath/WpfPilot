@@ -157,6 +157,11 @@ public sealed class CliAppSessionTests
 			return new[] { Process };
 		}
 
+		public TargetInfo? GetProcess(int pid)
+		{
+			return Process.Pid == pid ? Process : null;
+		}
+
 		private TargetInfo Process { get; }
 	}
 }

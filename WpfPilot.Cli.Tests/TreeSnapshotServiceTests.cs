@@ -53,6 +53,27 @@ public sealed class TreeSnapshotServiceTests
 	}
 
 	[Test]
+	public void ShapeCanRootAtTargetSuppressPathsAndFilterOutputProperties()
+	{
+		var result = new TreeSnapshotService().Shape(
+			CreateSnapshot(),
+			new TreeSnapshotOptions(
+				"flat",
+				1,
+				100,
+				IncludeHidden: true,
+				RootTargetId: "save",
+				IncludePath: false,
+				OutputProperties: new[] { "Name" }));
+
+		Assert.AreEqual(new[] { "save" }, result.RootIds);
+		Assert.AreEqual(1, result.ReturnedCount);
+		Assert.AreEqual(0, result.Nodes[0].Depth);
+		Assert.AreEqual(string.Empty, result.Nodes[0].Path);
+		Assert.AreEqual(new[] { "Name" }, new List<string>(result.Nodes[0].Properties.Keys));
+	}
+
+	[Test]
 	public void ShapeNormalizesNonScalarPropertyValues()
 	{
 		var snapshot = CreateSnapshot();

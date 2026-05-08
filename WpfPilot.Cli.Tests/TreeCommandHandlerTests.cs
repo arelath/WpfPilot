@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using NUnit.Framework;
 using WpfPilot.Cli.Commands;
@@ -41,8 +42,70 @@ public sealed class TreeCommandHandlerTests
 		Assert.AreEqual("tree", json.RootElement.GetProperty("command").GetString());
 		Assert.AreEqual(123, json.RootElement.GetProperty("target").GetProperty("pid").GetInt32());
 		Assert.AreEqual("flat", json.RootElement.GetProperty("data").GetProperty("shape").GetString());
-		Assert.AreEqual(1, json.RootElement.GetProperty("data").GetProperty("returnedCount").GetInt32());
+		Assert.AreEqual(2, json.RootElement.GetProperty("data").GetProperty("returnedCount").GetInt32());
 		Assert.AreEqual("root", json.RootElement.GetProperty("data").GetProperty("nodes")[0].GetProperty("targetId").GetString());
+		Assert.AreEqual("Main", json.RootElement.GetProperty("data").GetProperty("nodes")[0].GetProperty("properties").GetProperty("Name").GetString());
+		Assert.False(json.RootElement.GetProperty("data").GetProperty("nodes")[0].TryGetProperty("path", out var path) && !string.IsNullOrEmpty(path.GetString()));
+	}
+
+	[Test]
+	public void TreeSupportsRootIncludePathDefaultPropsAndNoProps()
+	{
+		var definition = CliRootCommand.Create();
+		var session = new FakeSession(CreateSnapshot());
+		var output = new StringWriter();
+
+		var exitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --root panel --max-depth 1 --props default --include-path"));
+
+		Assert.AreEqual(0, exitCode);
+		using var json = JsonDocument.Parse(output.ToString());
+		var data = json.RootElement.GetProperty("data");
+		Assert.AreEqual(new[] { "panel" }, ToStrings(data.GetProperty("rootIds")));
+		Assert.AreEqual(2, data.GetProperty("returnedCount").GetInt32());
+		Assert.AreEqual("panel", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
+		Assert.AreEqual(0, data.GetProperty("nodes")[0].GetProperty("depth").GetInt32());
+		Assert.AreEqual("/Window[0]/StackPanel[0]", data.GetProperty("nodes")[0].GetProperty("path").GetString());
+		Assert.True(data.GetProperty("nodes")[0].GetProperty("properties").TryGetProperty("IsVisible", out _));
+
+		var noneOutput = new StringWriter();
+		var noneSession = new FakeSession(CreateSnapshot());
+		var noneExitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(noneSession),
+				output: noneOutput,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --props none"));
+
+		Assert.AreEqual(0, noneExitCode);
+		CollectionAssert.AreEquivalent(new[] { "IsVisible" }, (IReadOnlyList<string>) noneSession.LastCommand!["PropNames"]);
+		using var noneJson = JsonDocument.Parse(noneOutput.ToString());
+		Assert.AreEqual(0, noneJson.RootElement.GetProperty("data").GetProperty("nodes")[0].GetProperty("properties").EnumerateObject().Count());
+	}
+
+	[Test]
+	public void TreeReturnsStaleTargetWhenRootIsMissing()
+	{
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+
+		var exitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --root missing"));
+
+		Assert.AreEqual(8, exitCode);
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.AreEqual("stale-target", json.RootElement.GetProperty("error").GetProperty("code").GetString());
 	}
 
 	private static ParseResult Parse(RootCommand root, string commandLine)
@@ -62,15 +125,45 @@ public sealed class TreeCommandHandlerTests
 					"root",
 					"Window",
 					null,
-					new string[0],
+					new[] { "panel" },
 					new Dictionary<string, object?>
 					{
 						["Name"] = "Main",
 						["IsVisible"] = true,
 					}),
+				new VisualTreeNodeDto(
+					"panel",
+					"StackPanel",
+					"root",
+					new[] { "save" },
+					new Dictionary<string, object?>
+					{
+						["Name"] = "Panel",
+						["IsVisible"] = true,
+					}),
+				new VisualTreeNodeDto(
+					"save",
+					"Button",
+					"panel",
+					new string[0],
+					new Dictionary<string, object?>
+					{
+						["Name"] = "SaveButton",
+						["Text"] = "Save",
+						["IsVisible"] = true,
+					}),
 			},
 			new[] { "Name", "Text", "IsVisible" },
 			new Dictionary<string, object?>());
+	}
+
+	private static IReadOnlyList<string> ToStrings(JsonElement array)
+	{
+		var result = new List<string>();
+		foreach (var value in array.EnumerateArray())
+			result.Add(value.GetString()!);
+
+		return result;
 	}
 
 	private sealed class FakeSessionFactory : ICliAppSessionFactory

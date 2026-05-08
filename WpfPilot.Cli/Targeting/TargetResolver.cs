@@ -22,13 +22,18 @@ public sealed class TargetResolver
 		if (selector.SelectorCount > 1)
 			throw new TargetResolutionException("invalid-arguments", "Use exactly one target selector: --pid, --process, or --window-title.");
 
-		var candidates = ProcessSnapshotSource.GetProcesses();
-		IReadOnlyList<TargetInfo> matches;
 		if (selector.ProcessId.HasValue)
 		{
-			matches = candidates.Where(x => x.Pid == selector.ProcessId.Value).ToArray();
+			var process = ProcessSnapshotSource.GetProcess(selector.ProcessId.Value);
+			if (process is null)
+				throw new TargetResolutionException("target-not-found", "No process matched the target selector.");
+
+			return process;
 		}
-		else if (!string.IsNullOrWhiteSpace(selector.ProcessName))
+
+		var candidates = ProcessSnapshotSource.GetProcesses();
+		IReadOnlyList<TargetInfo> matches;
+		if (!string.IsNullOrWhiteSpace(selector.ProcessName))
 		{
 			matches = ResolveByProcessName(candidates, selector.ProcessName).ToArray();
 		}

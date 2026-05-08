@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using NUnit.Framework;
 using WpfPilot.Cli.Commands;
@@ -20,21 +21,57 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 	{
 		var definition = CliRootCommand.Create();
 		var output = new StringWriter();
+		var session = new FakeSession(CreateSnapshot());
 
 		var exitCode = new NodeCommandHandler(
 				definition.Options,
 				definition.NodeOptions,
-				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
+				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
 				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
-			.Invoke(Parse(definition.Root, "node --pid 123 --target-id panel --ancestors --children --subtree"));
+			.Invoke(Parse(definition.Root, "node --pid 123 --target-id panel --props Name --ancestors --children --subtree-depth 1"));
 
 		Assert.AreEqual(0, exitCode);
+		CollectionAssert.AreEquivalent(new[] { "Name" }, (IReadOnlyList<string>) session.LastCommand!["PropNames"]);
 		using var json = JsonDocument.Parse(output.ToString());
 		Assert.AreEqual("panel", json.RootElement.GetProperty("data").GetProperty("node").GetProperty("targetId").GetString());
+		Assert.AreEqual(1, json.RootElement.GetProperty("data").GetProperty("node").GetProperty("properties").EnumerateObject().Count());
 		Assert.AreEqual("root", json.RootElement.GetProperty("data").GetProperty("ancestors")[0].GetProperty("targetId").GetString());
 		Assert.AreEqual("save", json.RootElement.GetProperty("data").GetProperty("children")[0].GetProperty("targetId").GetString());
 		Assert.AreEqual("save", json.RootElement.GetProperty("data").GetProperty("subtree")[0].GetProperty("targetId").GetString());
+	}
+
+	[Test]
+	public void NodeSupportsDefaultAndNoProperties()
+	{
+		var definition = CliRootCommand.Create();
+		var noneOutput = new StringWriter();
+		var noneSession = new FakeSession(CreateSnapshot());
+
+		var noneExitCode = new NodeCommandHandler(
+				definition.Options,
+				definition.NodeOptions,
+				sessionFactory: FakeSessionFactory.Returning(noneSession),
+				output: noneOutput,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "node --pid 123 --target-id save --props none"));
+
+		Assert.AreEqual(0, noneExitCode);
+		CollectionAssert.IsEmpty((IReadOnlyList<string>) noneSession.LastCommand!["PropNames"]);
+		using var noneJson = JsonDocument.Parse(noneOutput.ToString());
+		Assert.AreEqual(0, noneJson.RootElement.GetProperty("data").GetProperty("node").GetProperty("properties").EnumerateObject().Count());
+
+		var defaultSession = new FakeSession(CreateSnapshot());
+		var defaultExitCode = new NodeCommandHandler(
+				definition.Options,
+				definition.NodeOptions,
+				sessionFactory: FakeSessionFactory.Returning(defaultSession),
+				output: new StringWriter(),
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "node --pid 123 --target-id save --props default"));
+
+		Assert.AreEqual(0, defaultExitCode);
+		CollectionAssert.Contains((IReadOnlyList<string>) defaultSession.LastCommand!["PropNames"], "AutomationProperties.AutomationId");
 	}
 
 	[Test]
@@ -141,6 +178,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 
 		public dynamic Send(IReadOnlyDictionary<string, object> command, int timeoutMs)
 		{
+			LastCommand = command;
 			return Response;
 		}
 
@@ -148,6 +186,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 		public string PipeName { get; } = "wpfpilot-cli-v1-pid-123";
 		public dynamic Hello { get; } = new { IsReusable = true };
 		public bool IsReusable { get; } = true;
+		public IReadOnlyDictionary<string, object>? LastCommand { get; private set; }
 
 		private object Response { get; }
 	}

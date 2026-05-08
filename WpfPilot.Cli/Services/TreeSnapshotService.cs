@@ -24,23 +24,35 @@ public sealed class TreeSnapshotService
 			workingNode.VisibleIndex = GetVisibleIndex(workingNode.Node, allNodes);
 		}
 
+		WorkingNode? rootNode = null;
+		if (!string.IsNullOrWhiteSpace(options.RootTargetId) &&
+			!allNodes.TryGetValue(options.RootTargetId, out rootNode))
+		{
+			return Empty(options, snapshot);
+		}
+
+		var rootDepth = rootNode?.Depth ?? 0;
+		var outputProperties = options.OutputProperties is null
+			? null
+			: new HashSet<string>(options.OutputProperties, StringComparer.Ordinal);
 		var filtered = allNodes.Values
+			.Where(x => rootNode is null || IsSelfOrDescendant(x.Node, rootNode.Node.TargetId, allNodes))
 			.Where(x => options.IncludeHidden || IsVisible(x.Node))
-			.Where(x => options.MaxDepth < 0 || x.Depth <= options.MaxDepth)
+			.Where(x => options.MaxDepth < 0 || x.Depth - rootDepth <= options.MaxDepth)
 			.OrderBy(x => x.SourceIndex)
 			.ToArray();
 		var truncated = filtered.Length > options.Limit;
 		var limited = filtered.Take(Math.Max(0, options.Limit)).ToArray();
 		var includedIds = new HashSet<string>(limited.Select(x => x.Node.TargetId), StringComparer.Ordinal);
 		var flatNodes = limited
-			.Select(x => ToResultNode(x, includedIds, includeChildren: false))
+			.Select(x => ToResultNode(x, includedIds, rootDepth, options.IncludePath, outputProperties, includeChildren: false))
 			.ToArray();
 
 		if (string.Equals(options.Shape, "nested", StringComparison.OrdinalIgnoreCase))
 		{
 			var nestedRoots = limited
 				.Where(x => x.Node.ParentId is null || !includedIds.Contains(x.Node.ParentId))
-				.Select(x => ToResultNode(x, includedIds, includeChildren: true, allNodes))
+				.Select(x => ToResultNode(x, includedIds, rootDepth, options.IncludePath, outputProperties, includeChildren: true, allNodes))
 				.ToArray();
 
 			return new TreeSnapshotResult(
@@ -68,6 +80,9 @@ public sealed class TreeSnapshotService
 	private static TreeNodeResult ToResultNode(
 		WorkingNode workingNode,
 		HashSet<string> includedIds,
+		int rootDepth,
+		bool includePath,
+		HashSet<string>? outputProperties,
 		bool includeChildren,
 		Dictionary<string, WorkingNode>? allNodes = null)
 	{
@@ -76,7 +91,7 @@ public sealed class TreeSnapshotService
 		if (includeChildren && allNodes is not null)
 		{
 			children = childIds
-				.Select(x => ToResultNode(allNodes[x], includedIds, includeChildren: true, allNodes))
+				.Select(x => ToResultNode(allNodes[x], includedIds, rootDepth, includePath, outputProperties, includeChildren: true, allNodes))
 				.ToArray();
 		}
 
@@ -85,11 +100,24 @@ public sealed class TreeSnapshotService
 			workingNode.Node.TypeName,
 			workingNode.Node.ParentId,
 			childIds,
-			workingNode.Depth,
+			Math.Max(0, workingNode.Depth - rootDepth),
 			workingNode.VisibleIndex,
-			workingNode.Path,
-			NormalizeProperties(workingNode.Node.Properties),
+			includePath ? workingNode.Path : string.Empty,
+			NormalizeProperties(workingNode.Node.Properties, outputProperties),
 			children);
+	}
+
+	private static TreeSnapshotResult Empty(TreeSnapshotOptions options, VisualTreeSnapshot snapshot)
+	{
+		return new TreeSnapshotResult(
+			options.Shape,
+			Array.Empty<string>(),
+			snapshot.Nodes.Count,
+			0,
+			false,
+			Array.Empty<TreeNodeResult>(),
+			Array.Empty<TreeNodeResult>(),
+			snapshot.RequestedProperties);
 	}
 
 	private static int GetDepth(VisualTreeNodeDto node, Dictionary<string, WorkingNode> allNodes)
@@ -129,6 +157,21 @@ public sealed class TreeSnapshotService
 		return "/" + string.Join("/", segments);
 	}
 
+	private static bool IsSelfOrDescendant(VisualTreeNodeDto node, string rootTargetId, Dictionary<string, WorkingNode> allNodes)
+	{
+		var current = node;
+		while (true)
+		{
+			if (string.Equals(current.TargetId, rootTargetId, StringComparison.Ordinal))
+				return true;
+
+			if (current.ParentId is null || !allNodes.TryGetValue(current.ParentId, out var parent))
+				return false;
+
+			current = parent.Node;
+		}
+	}
+
 	private static bool IsVisible(VisualTreeNodeDto node)
 	{
 		return !node.Properties.TryGetValue("IsVisible", out var isVisible) ||
@@ -136,9 +179,13 @@ public sealed class TreeSnapshotService
 			visible;
 	}
 
-	private static Dictionary<string, object?> NormalizeProperties(Dictionary<string, object?> properties)
+	private static Dictionary<string, object?> NormalizeProperties(Dictionary<string, object?> properties, HashSet<string>? outputProperties)
 	{
-		return properties.ToDictionary(x => x.Key, x => NormalizePropertyValue(x.Value), StringComparer.Ordinal);
+		var selectedProperties = outputProperties is null
+			? properties
+			: properties.Where(x => outputProperties.Contains(x.Key));
+
+		return selectedProperties.ToDictionary(x => x.Key, x => NormalizePropertyValue(x.Value), StringComparer.Ordinal);
 	}
 
 	private static object? NormalizePropertyValue(object? value)
@@ -184,7 +231,14 @@ public sealed class TreeSnapshotService
 	}
 }
 
-public sealed record TreeSnapshotOptions(string Shape, int MaxDepth, int Limit, bool IncludeHidden);
+public sealed record TreeSnapshotOptions(
+	string Shape,
+	int MaxDepth,
+	int Limit,
+	bool IncludeHidden,
+	string? RootTargetId = null,
+	bool IncludePath = true,
+	IReadOnlyList<string>? OutputProperties = null);
 
 public sealed record TreeSnapshotResult(
 	string Shape,
@@ -205,4 +259,5 @@ public sealed record TreeNodeResult(
 	int Index,
 	string Path,
 	IReadOnlyDictionary<string, object?> Properties,
-	IReadOnlyList<TreeNodeResult> Children);
+	IReadOnlyList<TreeNodeResult> Children,
+	IReadOnlyList<TreeNodeResult>? Ancestors = null);

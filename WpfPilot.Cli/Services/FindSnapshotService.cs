@@ -15,7 +15,8 @@ public sealed class FindSnapshotService
 		var matches = snapshot.Nodes
 			.Where(node => Matches(node, options))
 			.ToArray();
-		var limited = matches.Take(Math.Max(0, options.Limit)).Select(x => ApplyIncludeOptions(x, options)).ToArray();
+		var nodes = snapshot.Nodes.ToDictionary(x => x.TargetId, StringComparer.Ordinal);
+		var limited = matches.Take(Math.Max(0, options.Limit)).Select(x => ApplyIncludeOptions(x, options, nodes)).ToArray();
 
 		return new FindSnapshotResult(
 			limited.Length,
@@ -108,14 +109,36 @@ public sealed class FindSnapshotService
 		return bool.TryParse(value?.ToString(), out var parsed) && parsed;
 	}
 
-	private static TreeNodeResult ApplyIncludeOptions(TreeNodeResult node, FindSnapshotOptions options)
+	private static TreeNodeResult ApplyIncludeOptions(TreeNodeResult node, FindSnapshotOptions options, IReadOnlyDictionary<string, TreeNodeResult> nodes)
 	{
 		return node with
 		{
 			Path = options.IncludePath ? node.Path : string.Empty,
 			Properties = options.IncludeProperties ? node.Properties : new Dictionary<string, object?>(),
-			Children = Array.Empty<TreeNodeResult>(),
+			Children = options.IncludeChildren ? GetChildren(node, nodes) : Array.Empty<TreeNodeResult>(),
+			Ancestors = options.IncludeAncestors ? GetAncestors(node, nodes) : null,
 		};
+	}
+
+	private static IReadOnlyList<TreeNodeResult> GetChildren(TreeNodeResult node, IReadOnlyDictionary<string, TreeNodeResult> nodes)
+	{
+		return node.ChildIds
+			.Where(nodes.ContainsKey)
+			.Select(x => nodes[x] with { Children = Array.Empty<TreeNodeResult>(), Ancestors = null })
+			.ToArray();
+	}
+
+	private static IReadOnlyList<TreeNodeResult> GetAncestors(TreeNodeResult node, IReadOnlyDictionary<string, TreeNodeResult> nodes)
+	{
+		var ancestors = new Stack<TreeNodeResult>();
+		var current = node;
+		while (current.ParentId is not null && nodes.TryGetValue(current.ParentId, out var parent))
+		{
+			ancestors.Push(parent with { Children = Array.Empty<TreeNodeResult>(), Ancestors = null });
+			current = parent;
+		}
+
+		return ancestors.ToArray();
 	}
 
 	private static StringComparison GetComparison(FindSnapshotOptions options)
@@ -145,7 +168,9 @@ public sealed record FindSnapshotOptions(
 	bool CaseSensitive,
 	int Limit,
 	bool IncludePath,
-	bool IncludeProperties);
+	bool IncludeProperties,
+	bool IncludeChildren = false,
+	bool IncludeAncestors = false);
 
 public sealed record FindSnapshotResult(
 	int Count,

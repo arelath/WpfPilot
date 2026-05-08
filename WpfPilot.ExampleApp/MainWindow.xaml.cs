@@ -4,12 +4,18 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 public partial class MainWindow : Window
 {
+	private readonly DispatcherTimer delayedRevealTimer;
+
 	public MainWindow()
 	{
 		InitializeComponent();
+
+		delayedRevealTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2000) };
+		delayedRevealTimer.Tick += DelayedRevealTimer_Tick;
 
 		RoutedCommand ctrlA = new();
 		ctrlA.InputGestures.Add(new KeyGesture(Key.A, ModifierKeys.Control));
@@ -39,6 +45,20 @@ public partial class MainWindow : Window
 	private void HelloWorldContextMenuFile_Click(object sender, RoutedEventArgs e)
 	{
 		EventDisplay.Text = "HelloWorldContextMenuFile_Click event triggered.";
+	}
+
+	private void DelayedReveal_Click(object sender, RoutedEventArgs e)
+	{
+		DelayedReadyText.Visibility = Visibility.Collapsed;
+		delayedRevealTimer.Stop();
+		delayedRevealTimer.Start();
+	}
+
+	private void DelayedRevealTimer_Tick(object? sender, EventArgs e)
+	{
+		delayedRevealTimer.Stop();
+		DelayedReadyText.Visibility = Visibility.Visible;
+		EventDisplay.Text = "DelayedReadyText revealed.";
 	}
 
 	private void MainCheckbox_Checked(object sender, RoutedEventArgs e)

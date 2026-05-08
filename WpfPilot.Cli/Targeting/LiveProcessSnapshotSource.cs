@@ -5,9 +5,23 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using WpfPilot.Utility.WindowsAPI;
 
 public sealed class LiveProcessSnapshotSource : IProcessSnapshotSource
 {
+	public TargetInfo? GetProcess(int pid)
+	{
+		try
+		{
+			using var process = Process.GetProcessById(pid);
+			return TryCreateTargetInfo(process);
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+		{
+			return null;
+		}
+	}
+
 	public IReadOnlyList<TargetInfo> GetProcesses()
 	{
 		return Process.GetProcesses()
@@ -69,9 +83,17 @@ public sealed class LiveProcessSnapshotSource : IProcessSnapshotSource
 
 	private static string GetArchitecture(Process process)
 	{
-		return process.Id == Environment.ProcessId
-			? RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()
-			: "unknown";
+		if (process.Id == Environment.ProcessId)
+			return RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+
+		try
+		{
+			return NativeMethods.GetArchitecture(process);
+		}
+		catch
+		{
+			return "unknown";
+		}
 	}
 
 	private static string GetFramework(IReadOnlyList<string> moduleNames)

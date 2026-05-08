@@ -20,6 +20,11 @@ and returns the mapped process exit code.
 Defines the command hierarchy and shared options. This file wires command-line
 syntax to handlers but does not contain WPF or pipe logic.
 
+### `WpfPilot.Cli/Commands/ActionCommandSupport.cs`
+
+Shared helper for action commands. Fetches current snapshots, resolves
+selector-based targets, and creates optional `--after target|tree` snapshots.
+
 ### `WpfPilot.Cli/Commands/ICommandHandler.cs`
 
 Small interface for command handlers. Keeps command dispatch consistent.
@@ -136,6 +141,18 @@ architecture, and framework.
 ### `WpfPilot.Cli/Targeting/TargetResolver.cs`
 
 Resolves and validates target processes. Detects ambiguous or missing targets.
+PID resolution uses a direct process lookup so common `--pid` commands do not
+scan every process module before attaching.
+
+### `WpfPilot.Cli/Targeting/IProcessSnapshotSource.cs`
+
+Abstraction for live and test process snapshots, including direct PID lookup and
+full process enumeration.
+
+### `WpfPilot.Cli/Targeting/LiveProcessSnapshotSource.cs`
+
+Live implementation of process metadata discovery for `processes` and target
+resolution.
 
 ### `WpfPilot.Cli/Targeting/ElementSelector.cs`
 
@@ -159,6 +176,15 @@ Generates selector suggestions and confidence scores for one node.
 ### `WpfPilot.Cli/Services/ScreenshotFileService.cs`
 
 Writes screenshot bytes to disk, normalizes output paths, and returns metadata.
+
+### `WpfPilot.Cli/Services/ActionCommandResult.cs`
+
+DTO shared by action responses. Carries the action name, resolved target,
+payload result, requested `--after` mode, and optional post-action snapshot.
+
+### `WpfPilot.Cli/Services/ActionGate.cs`
+
+Implements strict action gating and arbitrary-invoke gating.
 
 ### `WpfPilot.Cli/Output/CliResponseEnvelope.cs`
 
@@ -236,6 +262,12 @@ the same target process and pipe.
 
 Handshake command. Returns protocol version, payload version, pipe name, and
 whether the pipe is reusable.
+
+### `WpfPilot/AppDriverPayload/Commands/CommandValueReader.cs`
+
+Shared command payload reader used by target-side commands. Handles dictionary,
+CLR object, `ExpandoObject`, and Newtonsoft dynamic/JObject-shaped command
+values.
 
 ### `WpfPilot/AppDriverPayload/Commands/PingCommand.cs`
 
@@ -327,6 +359,28 @@ Tests selector generation and confidence scoring.
 Runs the expected agent workflow against representative `WpfPilot.ExampleApp`
 data and verifies stable envelopes, action commands, pipe IDs, and target
 survival.
+
+### `WpfPilot.Cli.Tests/RealCliEndToEndTests.cs`
+
+Launches `WpfPilot.ExampleApp`, runs the built `WpfPilot.Cli.exe` as a child
+process, captures stdout/stderr/exit code, and cleans up spawned processes.
+Covers the real CLI happy path, actions, screenshots, stream start envelopes,
+selector targeting, stale action targets, and stable JSON failures.
+
+### `WpfPilot.Cli.Tests/ActionCommandHandlerTests.cs`
+
+Tests action command parsing, payload command creation, action gating, target
+resolution, denied operations/events, and post-action response shape with fake
+sessions.
+
+### `WpfPilot.Tests/CommandValueReaderTests.cs`
+
+Tests shared target-side payload value reading across dictionary/object/dynamic
+command shapes.
+
+### `WpfPilot.Tests/ProtocolCommandTests.cs`
+
+Runs reusable protocol and payload command checks against `WpfPilot.ExampleApp`.
 
 ### `WpfPilot.Tests/ReusablePipeServerTests.cs`
 

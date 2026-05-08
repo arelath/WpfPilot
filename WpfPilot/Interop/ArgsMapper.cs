@@ -3,6 +3,7 @@
 namespace WpfPilot.Interop;
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -35,10 +36,11 @@ internal static class ArgsMapper
 
 	public static dynamic? MapSingle(dynamic arg)
 	{
-		if (!PropInfo.HasProperty(arg, "Type"))
+		object? type;
+		if (!TryGetValue((object) arg, "Type", out type))
 			return arg;
 
-		return arg.Type switch
+		return type?.ToString() switch
 		{
 			Eval.EvalType => MapEvalArg(arg),
 			WrappedArg<object>.WrappedArgType => MapArg(arg),
@@ -48,22 +50,51 @@ internal static class ArgsMapper
 
 	private static dynamic? MapEvalArg(dynamic arg)
 	{
-		if (!PropInfo.HasProperty(arg, "ExpressionJson"))
+		object? expressionJson;
+		if (!TryGetValue((object) arg, "ExpressionJson", out expressionJson))
 			throw new ArgumentException("Eval.ExpressionJson must be set.");
-		if (arg.ExpressionJson is not string)
-			throw new ArgumentException($"Eval.ExpressionJson must be a string.\nReceived: {Log.CreateLogString(arg.ExpressionJson)}\nType: {arg.ExpressionJson.GetType()}");
+		if (expressionJson is not string expressionJsonString)
+			throw new ArgumentException($"Eval.ExpressionJson must be a string.\nReceived: {Log.CreateLogString(expressionJson)}\nType: {expressionJson?.GetType()}");
 
-		var expression = JsonConvert.DeserializeObject<LambdaExpression>(arg.ExpressionJson, Settings);
+		var expression = JsonConvert.DeserializeObject<LambdaExpression>(expressionJsonString, Settings);
 
 		return expression.Compile();
 	}
 
 	private static dynamic? MapArg(dynamic arg)
 	{
-		if (!PropInfo.HasProperty(arg, "Value"))
+		object? value;
+		if (!TryGetValue((object) arg, "Value", out value))
 			throw new ArgumentException("Value must be set.");
 
-		return arg.Value;
+		return value;
+	}
+
+	private static bool TryGetValue(object obj, string propertyName, out object? value)
+	{
+		if (obj is IDictionary<string, object?> genericDictionary)
+			return genericDictionary.TryGetValue(propertyName, out value);
+
+		if (obj is IDictionary dictionary)
+		{
+			foreach (DictionaryEntry entry in dictionary)
+			{
+				if (string.Equals(entry.Key?.ToString(), propertyName, StringComparison.Ordinal))
+				{
+					value = entry.Value;
+					return true;
+				}
+			}
+		}
+
+		if (PropInfo.HasProperty(obj, propertyName))
+		{
+			value = PropInfo.GetPropertyValue(obj, propertyName);
+			return true;
+		}
+
+		value = null;
+		return false;
 	}
 
 	private static readonly JsonSerializerSettings Settings = new()

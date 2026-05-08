@@ -61,6 +61,28 @@ public sealed class ResponseEnvelopeTests
 	}
 
 	[Test]
+	public void TextOutputWritesCompactSuccessLine()
+	{
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success("tree", null, new { nodeCount = 2 });
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
+
+		Assert.AreEqual($"OK tree{Environment.NewLine}", output.ToString());
+	}
+
+	[Test]
+	public void TextOutputWritesCompactErrorLine()
+	{
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Error("find", new CliError("no-match", "No matching node was found."));
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
+
+		Assert.AreEqual($"ERROR find no-match: No matching node was found.{Environment.NewLine}", output.ToString());
+	}
+
+	[Test]
 	public void DiagnosticsAreIncludedInJsonAndWrittenToError()
 	{
 		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(

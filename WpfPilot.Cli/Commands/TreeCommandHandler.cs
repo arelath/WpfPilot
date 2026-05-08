@@ -46,18 +46,21 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 	{
 		var selector = GetTargetSelector(parseResult);
 		var attachOptions = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
-		var treeOptions = CreateTreeOptions(parseResult);
-		var propertyNames = GetPropertyNames(parseResult);
+		var propertySelection = GetPropertySelection(parseResult.GetValue(TreeOptions.Properties));
+		var propertyNames = GetRequestedPropertyNames(propertySelection, includeHidden: parseResult.GetValue(TreeOptions.IncludeHidden));
+		var treeOptions = CreateTreeOptions(parseResult, propertySelection.OutputProperties);
 		var commandOptions = new TreeCommandOptions(
 			selector,
 			attachOptions.TimeoutMs,
 			attachOptions.AllowInject,
 			attachOptions.PipeId,
+			treeOptions.RootTargetId,
 			treeOptions.Shape,
 			treeOptions.MaxDepth,
 			treeOptions.Limit,
+			treeOptions.IncludePath,
 			treeOptions.IncludeHidden,
-			propertyNames);
+			propertySelection.OutputProperties);
 
 		try
 		{
@@ -70,6 +73,9 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 
 			if (response is not VisualTreeSnapshot snapshot)
 				return WriteError(parseResult, "tree", new CliError("protocol-error", "The target returned an unexpected visual tree response.", commandOptions), session.Target);
+
+			if (!string.IsNullOrWhiteSpace(treeOptions.RootTargetId) && snapshot.Nodes.All(x => x.TargetId != treeOptions.RootTargetId))
+				return WriteError(parseResult, "tree", new CliError("stale-target", $"TargetId `{treeOptions.RootTargetId}` was not found in the current visual tree.", commandOptions), session.Target);
 
 			var data = TreeSnapshotService.Shape(snapshot, treeOptions);
 			return WriteSuccess(parseResult, "tree", session.Target, data);
@@ -92,27 +98,46 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 		}
 	}
 
-	private TreeSnapshotOptions CreateTreeOptions(ParseResult parseResult)
+	private TreeSnapshotOptions CreateTreeOptions(ParseResult parseResult, IReadOnlyList<string> outputProperties)
 	{
 		return new TreeSnapshotOptions(
 			parseResult.GetValue(TreeOptions.Shape) ?? "flat",
 			parseResult.GetValue(TreeOptions.MaxDepth),
 			parseResult.GetValue(TreeOptions.Limit),
-			parseResult.GetValue(TreeOptions.IncludeHidden));
+			parseResult.GetValue(TreeOptions.IncludeHidden),
+			parseResult.GetValue(TreeOptions.Root),
+			parseResult.GetValue(TreeOptions.IncludePath),
+			outputProperties);
 	}
 
-	private IReadOnlyList<string> GetPropertyNames(ParseResult parseResult)
+	internal static PropertySelection GetPropertySelection(string? rawProperties)
 	{
-		var parsedProperties = (parseResult.GetValue(TreeOptions.Properties) ?? string.Join(",", DefaultPropertyNames))
+		var value = rawProperties ?? string.Join(",", DefaultPropertyNames);
+		if (string.Equals(value, "default", StringComparison.OrdinalIgnoreCase))
+			return new PropertySelection(DefaultPropertyNames);
+		if (string.Equals(value, "none", StringComparison.OrdinalIgnoreCase))
+			return new PropertySelection(Array.Empty<string>());
+
+		return new PropertySelection(SplitCsv(value));
+	}
+
+	internal static IReadOnlyList<string> SplitCsv(string value)
+	{
+		return value
 			.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
 			.Select(x => x.Trim())
 			.Where(x => x.Length != 0)
-			.ToList();
+			.Distinct(StringComparer.Ordinal)
+			.ToArray();
+	}
 
-		if (!parseResult.GetValue(TreeOptions.IncludeHidden) && !parsedProperties.Contains("IsVisible", StringComparer.Ordinal))
-			parsedProperties.Add("IsVisible");
+	private static IReadOnlyList<string> GetRequestedPropertyNames(PropertySelection selection, bool includeHidden)
+	{
+		var requestedProperties = selection.OutputProperties.ToList();
+		if (!includeHidden && !requestedProperties.Contains("IsVisible", StringComparer.Ordinal))
+			requestedProperties.Add("IsVisible");
 
-		return parsedProperties
+		return requestedProperties
 			.Distinct(StringComparer.Ordinal)
 			.ToArray();
 	}
@@ -128,8 +153,12 @@ public sealed record TreeCommandOptions(
 	int TimeoutMs,
 	bool AllowInject,
 	string? PipeId,
+	string? RootTargetId,
 	string Shape,
 	int MaxDepth,
 	int Limit,
+	bool IncludePath,
 	bool IncludeHidden,
 	IReadOnlyList<string> Properties);
+
+public sealed record PropertySelection(IReadOnlyList<string> OutputProperties);

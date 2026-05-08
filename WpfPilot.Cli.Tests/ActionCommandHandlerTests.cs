@@ -6,6 +6,7 @@ using System.CommandLine;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using WpfPilot.Cli.Commands;
 using WpfPilot.Cli.Connection;
@@ -26,6 +27,29 @@ public sealed class ActionCommandHandlerTests
 			Assert.AreEqual("hello", command["Text"]);
 			Assert.AreEqual(true, command["ClearFirst"]);
 		});
+	}
+
+	[Test]
+	public void TypeWithoutElementSelectorSendsPhysicalTypingCommand()
+	{
+		var definition = CliRootCommand.Create();
+		var session = new FakeSession(new Dictionary<string, object> { ["Success"] = true });
+		var output = new StringWriter();
+
+		var exitCode = new TypeCommandHandler(
+				definition.Options,
+				definition.TypeOptions,
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: FixedTime())
+			.Invoke(Parse(definition.Root, "type --pid 123 --text hello"));
+
+		Assert.AreEqual(0, exitCode, output.ToString());
+		Assert.AreEqual(1, session.Commands.Count);
+		Assert.AreEqual("TypeTextCommand", session.Commands[0]["Kind"]);
+		Assert.AreEqual("hello", session.Commands[0]["Text"]);
+		Assert.AreEqual(false, session.Commands[0]["ClearFirst"]);
+		Assert.False(session.Commands[0].ContainsKey("TargetId"));
 	}
 
 	[Test]
@@ -150,6 +174,52 @@ public sealed class ActionCommandHandlerTests
 	}
 
 	[Test]
+	public void InvokeCodeWithAllowSendsParsedArbitraryPayload()
+	{
+		var definition = CliRootCommand.Create();
+		var session = new FakeSession(CreateSnapshot(), new Dictionary<string, object> { ["Value"] = "ok" });
+		var output = new StringWriter();
+		const string payload = "{\"Type\":\"p:Eval\",\"ExpressionJson\":\"expr\"}";
+
+		var exitCode = new InvokeCommandHandler(
+				definition.Options,
+				definition.InvokeOptions,
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: FixedTime())
+			.Invoke(Parse(definition.Root, new[] { "invoke", "--pid", "123", "--target-id", "save", "--code", payload, "--allow-arbitrary-invoke" }));
+
+		Assert.AreEqual(0, exitCode, output.ToString());
+		Assert.AreEqual("GetVisualTreeCommand", session.Commands[0]["Kind"]);
+		Assert.AreEqual("InvokeCommand", session.Commands[1]["Kind"]);
+		Assert.AreEqual("save", session.Commands[1]["TargetId"]);
+		var code = (JObject) session.Commands[1]["Code"];
+		Assert.AreEqual("p:Eval", code["Type"]!.Value<string>());
+		Assert.AreEqual("expr", code["ExpressionJson"]!.Value<string>());
+	}
+
+	[Test]
+	public void InvokeCodeRejectsInvalidJsonPayload()
+	{
+		var definition = CliRootCommand.Create();
+		var session = new FakeSession(CreateSnapshot());
+		var output = new StringWriter();
+
+		var exitCode = new InvokeCommandHandler(
+				definition.Options,
+				definition.InvokeOptions,
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: FixedTime())
+			.Invoke(Parse(definition.Root, new[] { "invoke", "--pid", "123", "--target-id", "save", "--code", "not-a-delegate", "--allow-arbitrary-invoke" }));
+
+		Assert.AreEqual(1, exitCode);
+		Assert.AreEqual(0, session.Commands.Count);
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.AreEqual("invalid-arguments", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+	}
+
+	[Test]
 	public void KeySendsExpectedPayloadCommand()
 	{
 		var definition = CliRootCommand.Create();
@@ -199,6 +269,13 @@ public sealed class ActionCommandHandlerTests
 	private static ParseResult Parse(RootCommand root, string commandLine)
 	{
 		var result = root.Parse(commandLine, new ParserConfiguration());
+		Assert.IsEmpty(result.Errors);
+		return result;
+	}
+
+	private static ParseResult Parse(RootCommand root, string[] args)
+	{
+		var result = root.Parse(args, new ParserConfiguration());
 		Assert.IsEmpty(result.Errors);
 		return result;
 	}

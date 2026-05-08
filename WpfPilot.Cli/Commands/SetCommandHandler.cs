@@ -51,6 +51,10 @@ public sealed class SetCommandHandler : CommandHandlerBase
 		{
 			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message));
 		}
+		catch (ElementResolutionException ex)
+		{
+			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message, ex.Candidates));
+		}
 		catch (TargetResolutionException ex)
 		{
 			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message));

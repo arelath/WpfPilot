@@ -1,7 +1,9 @@
 namespace WpfPilot.Cli.Commands;
 
+using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
+using System.Text.Json;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Targeting;
 
@@ -52,7 +54,7 @@ public abstract class CommandHandlerBase : ICommandHandler
 	protected int WriteError(ParseResult parseResult, string commandName, CliError error, TargetInfo? target)
 	{
 		Output.Write(
-			ResponseFactory.Error(commandName, error, target),
+			ResponseFactory.Error(commandName, error, target, CreateDebugDiagnostics(parseResult, commandName, error)),
 			new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty)));
 		return ExitCodeMapper.Map(error);
 	}
@@ -68,6 +70,35 @@ public abstract class CommandHandlerBase : ICommandHandler
 	protected TargetSelector GetTargetSelector(ParseResult parseResult)
 	{
 		return TargetSelector.FromParseResult(parseResult, CommonOptions);
+	}
+
+	private IReadOnlyList<string>? CreateDebugDiagnostics(ParseResult parseResult, string commandName, CliError error)
+	{
+		if (!parseResult.GetValue(CommonOptions.Debug))
+			return null;
+
+		var diagnostics = new List<string>
+		{
+			$"debug command={commandName}",
+			$"debug errorCode={error.Code}",
+		};
+
+		if (error.Details is not null)
+			diagnostics.Add($"debug details={SerializeDebugDetails(error.Details)}");
+
+		return diagnostics;
+	}
+
+	private static string SerializeDebugDetails(object details)
+	{
+		try
+		{
+			return JsonSerializer.Serialize(details, CliOutput.CreateJsonOptions(pretty: false));
+		}
+		catch
+		{
+			return details.ToString() ?? string.Empty;
+		}
 	}
 
 	protected CliCommonOptions CommonOptions { get; }

@@ -19,7 +19,7 @@ public sealed class NodeSnapshotService
 			node,
 			options.IncludeAncestors ? GetAncestors(node, nodes) : Array.Empty<TreeNodeResult>(),
 			options.IncludeChildren ? GetChildren(node, nodes) : Array.Empty<TreeNodeResult>(),
-			options.IncludeSubtree ? GetSubtree(node, nodes).ToArray() : Array.Empty<TreeNodeResult>());
+			options.IncludeSubtree ? GetSubtree(node, nodes, options.SubtreeDepth).ToArray() : Array.Empty<TreeNodeResult>());
 	}
 
 	private static IReadOnlyList<TreeNodeResult> GetAncestors(TreeNodeResult node, IReadOnlyDictionary<string, TreeNodeResult> nodes)
@@ -43,19 +43,27 @@ public sealed class NodeSnapshotService
 			.ToArray();
 	}
 
-	private static IEnumerable<TreeNodeResult> GetSubtree(TreeNodeResult node, IReadOnlyDictionary<string, TreeNodeResult> nodes)
+	private static IEnumerable<TreeNodeResult> GetSubtree(TreeNodeResult node, IReadOnlyDictionary<string, TreeNodeResult> nodes, int remainingDepth)
 	{
+		if (remainingDepth <= 0)
+			yield break;
+
 		foreach (var child in GetChildren(node, nodes))
 		{
 			yield return child;
 
-			foreach (var descendant in GetSubtree(child, nodes))
+			foreach (var descendant in GetSubtree(child, nodes, remainingDepth - 1))
 				yield return descendant;
 		}
 	}
 }
 
-public sealed record NodeSnapshotOptions(string TargetId, bool IncludeAncestors, bool IncludeChildren, bool IncludeSubtree);
+public sealed record NodeSnapshotOptions(
+	string TargetId,
+	bool IncludeAncestors,
+	bool IncludeChildren,
+	bool IncludeSubtree,
+	int SubtreeDepth = int.MaxValue);
 
 public sealed record NodeSnapshotResult(
 	TreeNodeResult Node,

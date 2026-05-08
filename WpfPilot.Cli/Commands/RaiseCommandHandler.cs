@@ -48,6 +48,10 @@ public sealed class RaiseCommandHandler : CommandHandlerBase
 		{
 			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message));
 		}
+		catch (ElementResolutionException ex)
+		{
+			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message, ex.Candidates));
+		}
 		catch (TargetResolutionException ex)
 		{
 			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message));

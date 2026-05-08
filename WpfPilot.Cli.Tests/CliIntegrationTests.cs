@@ -167,6 +167,11 @@ public sealed class CliIntegrationTests
 			return new[] { Target };
 		}
 
+		public TargetInfo? GetProcess(int pid)
+		{
+			return Target.Pid == pid ? Target : null;
+		}
+
 		private TargetInfo Target { get; }
 	}
 

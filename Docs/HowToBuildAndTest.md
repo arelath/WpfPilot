@@ -104,7 +104,18 @@ other.
 Run the CLI test project separately:
 
 ```powershell
-dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Release --no-build --no-restore
+dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Debug --no-restore
+```
+
+The CLI test project includes real end-to-end tests that launch
+`WpfPilot.ExampleApp` and run the built `WpfPilot.Cli.exe` as a child process.
+Those tests look for a net8.0 ExampleApp artifact in this order:
+`x64\Debug`, `x64\Release`, `x86\Release`, then `x86\Debug`. From a clean tree,
+build at least the preferred x64 Debug artifact first:
+
+```powershell
+dotnet build .\WpfPilot.ExampleApp\WpfPilot.ExampleApp.csproj --configuration Debug --framework net8.0-windows -p:Platform=x64
+dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Debug --no-restore
 ```
 
 A PowerShell loop is convenient once the required runtimes are installed:
@@ -161,6 +172,21 @@ dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --no-r
 The full WpfPilot `net8.0-windows` Release x86 suite passed, followed by the
 focused protocol/streaming subset used while iterating on the reusable CLI
 payload work. The older multi-framework Debug x64 layout is documented below.
+
+Additional follow-up verification on May 8, 2026 after adding the real CLI
+end-to-end harness:
+
+```powershell
+dotnet test .\WpfPilot.Cli.Tests\WpfPilot.Cli.Tests.csproj --configuration Debug --no-restore
+dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --framework net8.0-windows --configuration Release -p:Platform=x86 --filter "CommandValueReaderTests|ProtocolCommandTests|ReusablePipeSessionTests|StreamingCommandTests|ReusablePipeServerTests|VisualTreeSnapshotTests" --no-restore
+dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --no-restore
+.\artifacts\WpfPilot.Cli\Release\WpfPilot.Cli.exe processes --name unlikely-wpfpilot-process-name
+```
+
+Results: CLI tests passed `103/103`, including `RealCliEndToEndTests` against
+the x64 Debug net8.0 ExampleApp artifact. The focused WpfPilot payload/protocol
+subset passed `28/28` on `net8.0-windows` Release x86. The published artifact
+smoke test returned a successful JSON envelope with an empty process list.
 
 The following commands passed while writing this document:
 

@@ -12,6 +12,11 @@ unit/integration tests plus manual published-CLI smoke runs against
 real stream message and stop envelopes are still missing, so those tasks remain
 open.
 
+Progress note, 2026-05-08: added `RealCliEndToEndTests`, which launches the
+example app, runs the built CLI executable out of the test output directory,
+captures stdout/stderr/exit codes, and cleans up spawned processes. These tests
+currently prefer the x64 net8.0 ExampleApp artifact when present.
+
 ## Highest Priority
 
 - [x] Fix the CLI-to-payload command payload boundary so all target-side
@@ -36,25 +41,25 @@ open.
 
 ## Real CLI End-to-End Coverage
 
-- [ ] Add an integration test harness that launches `WpfPilot.ExampleApp`, runs
+- [x] Add an integration test harness that launches `WpfPilot.ExampleApp`, runs
   the built or published `WpfPilot.Cli.exe` as a child process, captures
   stdout/stderr/exit code, and cleans up all spawned processes.
-- [ ] Add a real CLI happy-path workflow test covering `processes`, `ping`,
+- [x] Add a real CLI happy-path workflow test covering `processes`, `ping`,
   `tree`, `find`, `node`, `props`, `selectors`, `screenshot`, `wait`,
   `pipe status`, and target survival.
-- [ ] Add real CLI action workflow tests for `click`, `focus`, `type`, `key`,
+- [x] Add real CLI action workflow tests for `click`, `focus`, `type`, `key`,
   `set`, `raise`, and `invoke` against `WpfPilot.ExampleApp`.
-- [ ] Add real CLI streaming tests for `stream visual-tree`,
+- [x] Add real CLI streaming tests for `stream visual-tree`,
   `stream visual-tree-delta`, `stream screenshot`, and `stream event-log`.
 - [ ] Add real CLI negative-path tests for target-not-found, ambiguous-target,
   no-match, stale-target, invalid arguments, invalid screenshot format or path,
   invalid key names, unknown routed events, unknown invoke operations, command
   timeout, and target process exit.
-- [ ] Add tests proving repeated real CLI invocations reuse the same reusable
+- [x] Add tests proving repeated real CLI invocations reuse the same reusable
   pipe and do not kill the target process.
-- [ ] Add tests proving read-only real CLI commands leave `pipe status` idle
+- [x] Add tests proving read-only real CLI commands leave `pipe status` idle
   with no active subscriptions.
-- [ ] Add tests proving action and screenshot real CLI failures return stable
+- [x] Add tests proving action and screenshot real CLI failures return stable
   JSON envelopes rather than native process crash output.
 
 ## Screenshot
@@ -62,10 +67,10 @@ open.
 - [x] Fix `screenshot --base64` against the real published CLI.
 - [x] Fix `screenshot --out <path>` against the real published CLI.
 - [x] Fix element-target screenshots against the real published CLI.
-- [ ] Add real CLI tests for base64 output, file output, format metadata,
+- [x] Add real CLI tests for base64 output, file output, format metadata,
   dimensions, byte count, target element capture, stale target errors, and
   invalid output paths.
-- [ ] Add tests proving screenshot commands leave the reusable listener idle
+- [x] Add tests proving screenshot commands leave the reusable listener idle
   after completion.
 
 ## Actions
@@ -77,7 +82,7 @@ open.
 - [x] Fix real CLI `focus --target-id <id>`.
 - [x] Fix real CLI `type --target-id <id> --text <text>`.
 - [x] Implement `type --clear-first`.
-- [ ] Define and test physical typing behavior when no `--target-id` is
+- [x] Define and test physical typing behavior when no `--target-id` is
   provided.
 - [x] Fix real CLI `key --keys <sequence>`.
 - [x] Implement key combo parsing such as `LeftCtrl+A`.
@@ -91,11 +96,11 @@ open.
 - [x] Fix real CLI `raise --target-id <id> --event MouseDoubleClick`.
 - [x] Add tests for denied unknown routed events.
 - [x] Fix real CLI safe `invoke --operation <name>`.
-- [ ] Add tests for each allow-listed safe operation:
+- [x] Add tests for each allow-listed safe operation:
   `BringIntoView`, `Focus`, `Select`, `Expand`, `Collapse`, `Check`, and
   `Uncheck`.
 - [x] Add tests for denied unknown safe operations.
-- [ ] Fix and test arbitrary `invoke --code <payload>` with
+- [x] Fix and test arbitrary `invoke --code <payload>` with
   `--allow-arbitrary-invoke`.
 - [x] Add tests proving arbitrary invoke is denied without
   `--allow-arbitrary-invoke`.
@@ -103,29 +108,31 @@ open.
   documented environment opt-in.
 - [x] Implement `--after target` snapshots for action responses.
 - [x] Implement `--after tree` snapshots for action responses.
-- [ ] Add tests proving `--after none|target|tree` responses match the
+- [x] Add tests proving `--after none|target|tree` responses match the
   documented shape.
 - [x] Ensure action responses include `resolvedTarget` for every target-based
   action.
-- [ ] Add tests for stale target IDs on every target-based action.
+- [x] Add tests for stale target IDs on every target-based action.
 
 ## Action Selector Targeting
 
-- [ ] Wire find-style selector options into action commands:
+- [x] Wire find-style selector options into action commands:
   `--type`, `--type-contains`, `--name`, `--automation-id`, `--text`, `--prop`,
   `--contains`, and `--regex`.
+  `type --text` remains the typed payload; text-based type target selection is
+  covered by property filters such as `--contains Text=value`.
 - [x] Wire `--first` into action commands.
 - [x] Wire `--index <int>` into action commands.
 - [x] Wire `--require-visible` into action commands.
 - [x] Wire `--require-enabled` into action commands.
 - [x] Update action handlers to use `ElementResolver` for both `--target-id`
   and selector-based targeting.
-- [ ] Add parser tests for every action selector option on each action command.
+- [x] Add parser tests for every action selector option on each action command.
 - [x] Add handler tests proving selector-based actions send commands to the
   resolved target ID.
-- [ ] Add real CLI tests proving selector-based action targeting works against
+- [x] Add real CLI tests proving selector-based action targeting works against
   `WpfPilot.ExampleApp`.
-- [ ] Add real CLI tests for selector ambiguity, `--first`, `--index`,
+- [x] Add real CLI tests for selector ambiguity, `--first`, `--index`,
   no-match, require-visible, and require-enabled.
 
 ## Streaming
@@ -140,7 +147,7 @@ open.
   subscriptions on the target side.
 - [ ] Ensure `pipe status` reports no active subscriptions after stream stop,
   duration expiry, Ctrl+C cancellation, and client disconnect.
-- [ ] Add real CLI tests for stream start envelope shape.
+- [x] Add real CLI tests for stream start envelope shape.
 - [ ] Add real CLI tests for stream message envelope shape.
 - [ ] Add real CLI tests for stream stop envelope shape.
 - [ ] Add real CLI tests for `visual-tree-delta` fallback behavior.
@@ -153,49 +160,49 @@ open.
 
 ## Read-only Command Gaps
 
-- [ ] Implement or remove/document the missing `tree --root <targetId>` option.
-- [ ] Implement or remove/document the missing `tree --include-path` option.
-- [ ] Implement `tree --props default`.
-- [ ] Implement `tree --props none`.
-- [ ] Add tests for tree root filtering, include-path behavior, default props,
+- [x] Implement or remove/document the missing `tree --root <targetId>` option.
+- [x] Implement or remove/document the missing `tree --include-path` option.
+- [x] Implement `tree --props default`.
+- [x] Implement `tree --props none`.
+- [x] Add tests for tree root filtering, include-path behavior, default props,
   and no props.
-- [ ] Decide whether `find --prop`, `--contains`, and `--regex` should be
+- [x] Decide whether `find --prop`, `--contains`, and `--regex` should be
   repeatable as documented or remain semicolon-separated; update code/docs.
-- [ ] Add parser and handler tests for the chosen property filter syntax.
-- [ ] Implement or remove/document `find --include children`.
-- [ ] Implement or remove/document `find --include ancestors`.
-- [ ] Add tests for `find --include children` and `find --include ancestors` if
+- [x] Add parser and handler tests for the chosen property filter syntax.
+- [x] Implement or remove/document `find --include children`.
+- [x] Implement or remove/document `find --include ancestors`.
+- [x] Add tests for `find --include children` and `find --include ancestors` if
   kept.
-- [ ] Implement `node --props <csv|default>`.
-- [ ] Implement `node --subtree-depth <int>`.
-- [ ] Add tests for node property selection and subtree-depth limiting.
-- [ ] Add real CLI tests for `node`, `props`, and `selectors` against actual
+- [x] Implement `node --props <csv|default>`.
+- [x] Implement `node --subtree-depth <int>`.
+- [x] Add tests for node property selection and subtree-depth limiting.
+- [x] Add real CLI tests for `node`, `props`, and `selectors` against actual
   ExampleApp target IDs returned by `find`.
-- [ ] Add real CLI tests for `wait` immediate success, delayed success,
+- [x] Add real CLI tests for `wait` immediate success, delayed success,
   timeout success-without-require-match, timeout no-match with
   `--require-match`, visible filters, enabled filters, and cancellation.
 
 ## Output, Diagnostics, and Metadata
 
-- [ ] Improve `--format text` output to match the useful human-readable
+- [x] Improve `--format text` output to match the useful human-readable
   examples in the design, or update the docs to describe the current minimal
   output.
-- [ ] Add tests for text output for success and error responses for representative
+- [x] Add tests for text output for success and error responses for representative
   commands.
-- [ ] Decide whether `--debug` should include stack traces/details in JSON,
+- [x] Decide whether `--debug` should include stack traces/details in JSON,
   stderr, or both.
-- [ ] Implement and test `--debug` diagnostics behavior.
-- [ ] Improve target architecture detection beyond returning `unknown` for most
+- [x] Implement and test `--debug` diagnostics behavior.
+- [x] Improve target architecture detection beyond returning `unknown` for most
   external processes, or update examples/docs to reflect current behavior.
-- [ ] Add tests for target metadata shape from the real CLI where feasible.
-- [ ] Ensure all common options documented in `README.md` are either implemented
+- [x] Add tests for target metadata shape from the real CLI where feasible.
+- [x] Ensure all common options documented in `README.md` are either implemented
   or explicitly removed from documentation.
 
 ## Reusable Pipe Reliability
 
-- [ ] Add tests for `--no-inject` against the real CLI when the reusable pipe is
+- [x] Add tests for `--no-inject` against the real CLI when the reusable pipe is
   inactive.
-- [ ] Add tests for `--no-inject` against the real CLI when the reusable pipe is
+- [x] Add tests for `--no-inject` against the real CLI when the reusable pipe is
   already active.
 - [ ] Add real CLI tests for target process exit during attach and during a
   command.
@@ -214,7 +221,7 @@ open.
   injector resources for x86/x64.
 - [ ] Add a real published-artifact smoke test that runs from
   `artifacts/WpfPilot.Cli/<Configuration>`.
-- [ ] Document the exact supported build/test/publish commands in
+- [x] Document the exact supported build/test/publish commands in
   `Docs/HowToBuildAndTest.md` or the CLI design docs.
 
 ## Documentation Cleanup
@@ -223,9 +230,9 @@ open.
   shapes after fixes land.
 - [ ] Update `Architecture.md` to distinguish implemented behavior from
   planned/future behavior.
-- [ ] Update `ProjectStructure.md` to reflect any added test harness files and
+- [x] Update `ProjectStructure.md` to reflect any added test harness files and
   helper classes.
 - [ ] Update `Milestones.md` so checkboxes represent verified behavior, not
   intended behavior.
-- [ ] Add final verification notes with exact commands, target frameworks,
+- [x] Add final verification notes with exact commands, target frameworks,
   platform, and any skipped scenarios.
