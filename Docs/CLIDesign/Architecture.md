@@ -114,6 +114,9 @@ Finds and validates the target process.
 Responsibilities:
 
 - Resolve by PID, process name, or main window title.
+- For process-name targets, check the executable-adjacent
+  `WpfPilot.Cli.ProcessCache.json` first and try the cached PID before doing a
+  full process scan.
 - Detect ambiguous process-name/window-title matches.
 - Return process metadata used in every CLI response.
 - List likely WPF processes by default, with `processes --show-all` available
@@ -277,7 +280,6 @@ Builds the standard JSON envelope:
 {
   "ok": true,
   "command": "tree",
-  "timestampUtc": "...",
   "target": {},
   "data": {},
   "diagnostics": []

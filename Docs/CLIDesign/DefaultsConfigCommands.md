@@ -25,9 +25,9 @@ WpfPilot.Cli.exe config clear <path>
 WpfPilot.Cli.exe config reset --yes
 ```
 
-`get` reads the whole config when no path is supplied, or one value when a path
-is supplied. Whole-config output excludes unset values so optional `null`
-properties and now-empty containers do not clutter the response.
+`get` reads the set config overrides when no path is supplied, or one value
+when a path is supplied. Whole-config output compares the current file to
+built-in defaults and returns only values that differ from those defaults.
 
 `set` writes a new value for one known config path.
 
@@ -145,28 +145,24 @@ for the next CLI launch to add it back.
 Config commands should use the normal response envelope and should not include a
 target.
 
-`config get` with no path returns a pruned view of the defaults document:
+`config get` with no path returns only values that differ from the built-in
+defaults:
 
 ```json
 {
   "ok": true,
   "command": "config get",
-  "timestampUtc": "2026-05-09T12:00:00.0000000Z",
   "data": {
     "defaultsPath": "D:\\dev\\research\\WpfPilot2\\bin\\Release\\net8.0-windows\\WpfPilot.Cli.Defaults.json",
     "values": {
-      "schemaVersion": 1,
       "common": {
-        "timeoutMs": 10000,
-        "format": "json",
-        "pretty": false,
-        "hideEmpty": true,
-        "useShortIds": true,
-        "debug": false,
-        "noInject": false,
-        "allowActions": false,
-        "allowArbitraryInvoke": false,
-        "after": "none"
+        "pretty": true
+      },
+      "commands": {
+        "tree": {
+          "limit": 200,
+          "typeNames": ["Button", "TextBlock"]
+        }
       }
     }
   },
@@ -174,8 +170,10 @@ target.
 }
 ```
 
-The pruned view removes `null`, empty strings, empty arrays, and empty objects.
-It does not remove meaningful scalar values such as `false`, `0`, or `-1`.
+The override view removes values equal to built-in defaults, plus `null`, empty
+strings, empty arrays, and empty objects. It does not remove meaningful scalar
+overrides such as `false`, `0`, or `-1` when those differ from the built-in
+defaults.
 
 `config get common.pretty`:
 
@@ -183,7 +181,6 @@ It does not remove meaningful scalar values such as `false`, `0`, or `-1`.
 {
   "ok": true,
   "command": "config get",
-  "timestampUtc": "2026-05-09T12:00:00.0000000Z",
   "data": {
     "path": "common.pretty",
     "value": false,
@@ -199,7 +196,6 @@ It does not remove meaningful scalar values such as `false`, `0`, or `-1`.
 {
   "ok": true,
   "command": "config set",
-  "timestampUtc": "2026-05-09T12:00:00.0000000Z",
   "data": {
     "path": "common.pretty",
     "previousValue": false,
@@ -217,7 +213,6 @@ It does not remove meaningful scalar values such as `false`, `0`, or `-1`.
 {
   "ok": true,
   "command": "config clear",
-  "timestampUtc": "2026-05-09T12:00:00.0000000Z",
   "data": {
     "path": "commands.tree.typeNames",
     "previousValue": ["Button", "TextBlock"],
@@ -322,9 +317,9 @@ Failed edits must leave the existing file unchanged.
 
 Add tests to `WpfPilot.Cli.Tests`:
 
-- `config get` creates a missing file and returns the pruned current document.
-- `config get` excludes unset `null` values and empty containers from the
-  whole-config response, even when `--hide-empty false` is used.
+- `config get` creates a missing file and returns no overrides.
+- `config get` returns only values that differ from built-in defaults, even
+  when `--hide-empty false` is used.
 - `config get common.pretty` returns one scalar value.
 - `config get commands.tree` returns an object.
 - `config set common.pretty true` writes a boolean and reports previous value.

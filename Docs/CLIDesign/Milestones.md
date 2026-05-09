@@ -51,8 +51,8 @@ Tasks:
     metadata shape.
 
 - [x] Add stable CLI response and error contracts.
-  - Do: implement the JSON envelope with `ok`, `command`, `timestampUtc`,
-    `target`, `data`, `error`, and `diagnostics`; keep stdout machine-readable
+  - Do: implement the JSON envelope with `ok`, `command`, `target`, `data`,
+    `error`, and `diagnostics`; keep stdout machine-readable
     and diagnostics on stderr; map known error codes to documented process exit
     codes.
   - Files: add `Output/CliResponseEnvelope.cs`, `Output/CliError.cs`,

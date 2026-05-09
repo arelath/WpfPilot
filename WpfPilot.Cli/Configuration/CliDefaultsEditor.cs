@@ -19,7 +19,8 @@ public sealed class CliDefaultsEditor
 	public ConfigGetAllResult GetAll()
 	{
 		var document = CliDefaultsStore.LoadOrCreateDocument(Path);
-		return new ConfigGetAllResult(Path, PruneUnset(document.DeepClone()));
+		var builtIn = CliDefaultsStore.CreateBuiltInDocument();
+		return new ConfigGetAllResult(Path, PruneDefaults(document.DeepClone(), builtIn) ?? new JsonObject());
 	}
 
 	public ConfigGetValueResult Get(string path)
@@ -147,6 +148,39 @@ public sealed class CliDefaultsEditor
 			return null;
 
 		return node;
+	}
+
+	private static JsonNode? PruneDefaults(JsonNode? current, JsonNode? builtIn)
+	{
+		current = PruneUnset(current);
+		if (IsUnset(current))
+			return null;
+
+		if (!IsUnset(builtIn) && JsonNode.DeepEquals(current, builtIn))
+			return null;
+
+		if (current is JsonObject currentObject)
+		{
+			var builtInObject = builtIn as JsonObject;
+			foreach (var propertyName in currentObject.Select(x => x.Key).ToArray())
+			{
+				JsonNode? builtInValue = null;
+				var hasBuiltInValue = builtInObject is not null && builtInObject.TryGetPropertyValue(propertyName, out builtInValue);
+				var value = hasBuiltInValue ?
+					PruneDefaults(currentObject[propertyName], builtInValue) :
+					PruneUnset(currentObject[propertyName]);
+
+				if (IsUnset(value))
+					currentObject.Remove(propertyName);
+			}
+
+			return currentObject.Count == 0 ? null : currentObject;
+		}
+
+		if (current is JsonArray currentArray)
+			return currentArray.Count == 0 ? null : currentArray;
+
+		return current;
 	}
 
 	private static bool IsUnset(JsonNode? node)

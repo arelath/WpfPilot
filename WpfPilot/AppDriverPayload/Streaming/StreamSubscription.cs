@@ -59,7 +59,7 @@ internal abstract class StreamSubscription : IDisposable
 				if (token.IsCancellationRequested)
 					return;
 
-				var message = new StreamMessage(SubscriptionId, Kind, Interlocked.Increment(ref Sequence), DateTimeOffset.UtcNow, data);
+				var message = new StreamMessage(SubscriptionId, Kind, Interlocked.Increment(ref Sequence), data);
 				if (!TryWrite!(message))
 				{
 					Log.Info($"Stream subscription `{SubscriptionId}` stopped because the client writer was unavailable.");

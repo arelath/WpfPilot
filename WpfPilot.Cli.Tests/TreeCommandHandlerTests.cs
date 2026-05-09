@@ -28,7 +28,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --shape flat --max-depth 1 --limit 10 --props Name,Text --no-inject"));
 
 		Assert.AreEqual(0, exitCode);
@@ -60,7 +60,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --shape flat --props Name"));
 
 		Assert.AreEqual(0, exitCode);
@@ -84,7 +84,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --root panel --max-depth 1 --props default --include-path"));
 
 		Assert.AreEqual(0, exitCode);
@@ -104,7 +104,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(noneSession),
 				output: noneOutput,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --props none"));
 
 		Assert.AreEqual(0, noneExitCode);
@@ -125,7 +125,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateGuidSnapshot(targetId))),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --root 66667777 --props Name"));
 
 		Assert.AreEqual(0, exitCode);
@@ -146,7 +146,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --include-hidden --type-names Button,TextBlock"));
 
 		Assert.AreEqual(0, exitCode);
@@ -169,7 +169,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateDeepSnapshot(depth))),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --shape nested --include-hidden --props Name"));
 
 		Assert.AreEqual(0, exitCode);
@@ -192,7 +192,7 @@ public sealed class TreeCommandHandlerTests
 				definition.TreeOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "tree --pid 123 --root missing"));
 
 		Assert.AreEqual(8, exitCode);

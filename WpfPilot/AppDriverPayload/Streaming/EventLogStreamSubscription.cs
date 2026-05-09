@@ -20,7 +20,6 @@ internal sealed class EventLogStreamSubscription : StreamSubscription
 		return new
 		{
 			EventKind = "heartbeat",
-			TimestampUtc = DateTimeOffset.UtcNow,
 		};
 	}
 }

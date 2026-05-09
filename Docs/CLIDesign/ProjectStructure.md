@@ -142,7 +142,14 @@ architecture, and framework.
 
 Resolves and validates target processes. Detects ambiguous or missing targets.
 PID resolution uses a direct process lookup so common `--pid` commands do not
-scan every process module before attaching.
+scan every process module before attaching. Process-name resolution checks the
+best-effort process-name cache before falling back to a full process scan.
+
+### `WpfPilot.Cli/Targeting/FileProcessNameCache.cs`
+
+Stores the last PID resolved for each process name in
+`WpfPilot.Cli.ProcessCache.json` next to the CLI executable. Cache failures are
+ignored so target resolution can fall back to the live process scan.
 
 ### `WpfPilot.Cli/Targeting/IProcessSnapshotSource.cs`
 
@@ -196,8 +203,7 @@ DTO for structured error codes, messages, and details.
 
 ### `WpfPilot.Cli/Output/CliResponseFactory.cs`
 
-Builds success and error envelopes with timestamps, target metadata, data, and
-diagnostics.
+Builds success and error envelopes with target metadata, data, and diagnostics.
 
 ### `WpfPilot.Cli/Output/CliOutput.cs`
 

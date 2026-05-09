@@ -28,7 +28,7 @@ public sealed class FindCommandHandlerTests
 				definition.FindOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "find --pid 123 --type Button --prop Role=Primary --contains Content=av --limit 5 --include path --no-inject"));
 
 		Assert.AreEqual(0, exitCode);
@@ -54,7 +54,7 @@ public sealed class FindCommandHandlerTests
 				definition.FindOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "find --pid 123 --name Missing --require-match"));
 
 		Assert.AreEqual(8, exitCode);
@@ -76,7 +76,7 @@ public sealed class FindCommandHandlerTests
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: output,
 				error: error,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "find --pid 123 --name Missing --require-match --debug"));
 
 		Assert.AreEqual(8, exitCode);
@@ -99,7 +99,7 @@ public sealed class FindCommandHandlerTests
 				definition.FindOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: childrenOutput,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "find --pid 123 --name Main --include path,properties,children"));
 
 		Assert.AreEqual(0, childrenExitCode);
@@ -112,7 +112,7 @@ public sealed class FindCommandHandlerTests
 				definition.FindOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: ancestorsOutput,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "find --pid 123 --name SaveButton --include ancestors"));
 
 		Assert.AreEqual(0, ancestorsExitCode);
@@ -132,7 +132,7 @@ public sealed class FindCommandHandlerTests
 				definition.FindOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "find --pid 123 --prop Role=Primary;Content=Save --contains Name=Save;Content=av"));
 
 		Assert.AreEqual(0, exitCode);

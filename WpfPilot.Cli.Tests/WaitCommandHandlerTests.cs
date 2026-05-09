@@ -57,7 +57,7 @@ public sealed class WaitCommandHandlerTests
 				definition.WaitOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, commandLine));
 
 		return new RunResult(exitCode, output.ToString());

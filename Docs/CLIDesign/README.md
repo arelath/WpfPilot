@@ -65,6 +65,11 @@ The reusable CLI path should work like this:
 - The CLI is a new project that references the existing `WpfPilot` library.
 - Each CLI invocation resolves the target process by PID, process name, or
   window title.
+- When `--process <name>` is used, the CLI first checks
+  `WpfPilot.Cli.ProcessCache.json` for the last PID resolved for that process
+  name. If that PID still exists and still matches the name, the CLI uses the
+  direct PID path; otherwise it falls back to the normal process-name scan and
+  refreshes the cache.
 - The CLI derives a stable pipe name for that process, for example
   `wpfpilot-cli-v1-pid-{processId}`.
 - The CLI first tries to connect to that pipe.
@@ -162,7 +167,6 @@ Suggested stream message:
     Kind = "StreamMessage",
     SubscriptionId = "sub-1",
     Sequence = 12,
-    TimestampUtc = "2026-05-08T18:20:00.0000000Z",
     PayloadKind = "visual-tree",
     Payload = new[] { /* node DTOs */ }
 }
@@ -267,7 +271,6 @@ Success:
 {
   "ok": true,
   "command": "tree",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -286,7 +289,6 @@ Error:
 {
   "ok": false,
   "command": "tree",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp"
@@ -352,7 +354,6 @@ Expected response:
 {
   "ok": true,
   "command": "processes",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": null,
   "data": {
     "count": 1,
@@ -388,7 +389,6 @@ Expected response:
 {
   "ok": true,
   "command": "ping",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -426,7 +426,6 @@ Expected `pipe status` response:
 {
   "ok": true,
   "command": "pipe status",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -476,7 +475,6 @@ Implemented first response:
 {
   "ok": true,
   "command": "stream visual-tree",
-  "timestampUtc": "2026-05-08T18:20:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -499,7 +497,6 @@ Implemented stream message envelope:
 {
   "ok": true,
   "command": "stream visual-tree",
-  "timestampUtc": "2026-05-08T18:20:01.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp"
@@ -510,7 +507,6 @@ Implemented stream message envelope:
       "subscriptionId": "sub-1",
       "kind": "visual-tree",
       "sequence": 1,
-      "timestampUtc": "2026-05-08T18:20:01.0000000Z",
       "data": {
         "isDelta": false,
         "snapshot": {}
@@ -565,7 +561,6 @@ Expected response:
 {
   "ok": true,
   "command": "tree",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -656,7 +651,6 @@ Expected response:
 {
   "ok": true,
   "command": "find",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -712,7 +706,6 @@ Expected response:
 {
   "ok": true,
   "command": "node",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -756,7 +749,6 @@ If the ID no longer exists:
 {
   "ok": false,
   "command": "node",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp"
@@ -797,7 +789,6 @@ Expected response:
 {
   "ok": true,
   "command": "props",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -849,7 +840,6 @@ Expected response:
 {
   "ok": true,
   "command": "selectors",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -902,7 +892,6 @@ Expected response when writing a file:
 {
   "ok": true,
   "command": "screenshot",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -926,7 +915,6 @@ Expected response with `--base64`:
 {
   "ok": true,
   "command": "screenshot",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp"
@@ -966,7 +954,6 @@ Expected response:
 {
   "ok": true,
   "command": "wait",
-  "timestampUtc": "2026-05-07T21:45:30.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -999,7 +986,6 @@ Timeout response:
 {
   "ok": false,
   "command": "wait",
-  "timestampUtc": "2026-05-07T21:45:30.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp"
@@ -1100,7 +1086,6 @@ Expected response:
 {
   "ok": true,
   "command": "click",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -1148,7 +1133,6 @@ Expected response:
 {
   "ok": true,
   "command": "focus",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -1209,7 +1193,6 @@ Expected response:
 {
   "ok": true,
   "command": "type",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -1271,7 +1254,6 @@ Expected response:
 {
   "ok": true,
   "command": "key",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -1320,7 +1302,6 @@ Expected response:
 {
   "ok": true,
   "command": "set",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -1375,7 +1356,6 @@ Expected response:
 {
   "ok": true,
   "command": "raise",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",
@@ -1427,7 +1407,6 @@ Expected response:
 {
   "ok": true,
   "command": "invoke",
-  "timestampUtc": "2026-05-07T21:45:00.0000000Z",
   "target": {
     "pid": 1234,
     "processName": "WpfPilot.ExampleApp",

@@ -26,11 +26,62 @@ public sealed class TargetResolverTests
 	[Test]
 	public void ResolvesByExactProcessName()
 	{
-		var resolver = CreateResolver();
+		var cache = new FakeProcessNameCache();
+		var resolver = CreateResolver(processNameCache: cache);
 
 		var target = resolver.Resolve(new TargetSelector(null, "AlphaApp.exe", null, null));
 
 		Assert.AreEqual(100, target.Pid);
+		Assert.AreEqual(100, cache.Get("AlphaApp"));
+	}
+
+	[Test]
+	public void ResolvesProcessNameFromCachedPidWithoutEnumeratingProcesses()
+	{
+		var source = CreateSource();
+		var cache = new FakeProcessNameCache();
+		cache.Set("BetaApp", 200);
+		var resolver = new TargetResolver(source, cache);
+
+		var target = resolver.Resolve(new TargetSelector(null, "BetaApp", null, null));
+
+		Assert.AreEqual(200, target.Pid);
+		Assert.AreEqual(1, source.GetProcessCalls);
+		Assert.AreEqual(0, source.GetProcessesCalls);
+	}
+
+	[Test]
+	public void RemovesStaleCachedPidAndFallsBackToProcessNameScan()
+	{
+		var source = CreateSource();
+		var cache = new FakeProcessNameCache();
+		cache.Set("BetaApp", 999);
+		var resolver = new TargetResolver(source, cache);
+
+		var target = resolver.Resolve(new TargetSelector(null, "BetaApp", null, null));
+
+		Assert.AreEqual(200, target.Pid);
+		Assert.AreEqual(1, source.GetProcessCalls);
+		Assert.AreEqual(1, source.GetProcessesCalls);
+		Assert.AreEqual(200, cache.Get("BetaApp"));
+		Assert.True(cache.RemovedNames.Contains("betaapp"));
+	}
+
+	[Test]
+	public void RemovesMismatchedCachedPidAndFallsBackToProcessNameScan()
+	{
+		var source = CreateSource();
+		var cache = new FakeProcessNameCache();
+		cache.Set("BetaApp", 100);
+		var resolver = new TargetResolver(source, cache);
+
+		var target = resolver.Resolve(new TargetSelector(null, "BetaApp", null, null));
+
+		Assert.AreEqual(200, target.Pid);
+		Assert.AreEqual(1, source.GetProcessCalls);
+		Assert.AreEqual(1, source.GetProcessesCalls);
+		Assert.AreEqual(200, cache.Get("BetaApp"));
+		Assert.True(cache.RemovedNames.Contains("betaapp"));
 	}
 
 	[Test]
@@ -106,9 +157,9 @@ public sealed class TargetResolverTests
 		Assert.AreEqual(1, selector.SelectorCount);
 	}
 
-	private static TargetResolver CreateResolver()
+	private static TargetResolver CreateResolver(IProcessNameCache? processNameCache = null)
 	{
-		return new TargetResolver(CreateSource());
+		return new TargetResolver(CreateSource(), processNameCache ?? new FakeProcessNameCache());
 	}
 
 	private static FakeProcessSnapshotSource CreateSource()
@@ -142,5 +193,39 @@ public sealed class TargetResolverTests
 		public int GetProcessesCalls { get; private set; }
 
 		private IReadOnlyList<TargetInfo> Processes { get; }
+	}
+
+	private sealed class FakeProcessNameCache : IProcessNameCache
+	{
+		public int? TryGet(string processName)
+		{
+			return Values.TryGetValue(Normalize(processName), out var pid) ? pid : null;
+		}
+
+		public void Set(string processName, int pid)
+		{
+			Values[Normalize(processName)] = pid;
+		}
+
+		public void Remove(string processName)
+		{
+			var name = Normalize(processName);
+			RemovedNames.Add(name);
+			Values.Remove(name);
+		}
+
+		public int? Get(string processName)
+		{
+			return TryGet(processName);
+		}
+
+		public HashSet<string> RemovedNames { get; } = new();
+
+		private static string Normalize(string processName)
+		{
+			return processName.Trim().ToLowerInvariant();
+		}
+
+		private Dictionary<string, int> Values { get; } = new();
 	}
 }

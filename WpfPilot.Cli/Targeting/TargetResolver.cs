@@ -7,9 +7,10 @@ using System.Linq;
 
 public sealed class TargetResolver
 {
-	public TargetResolver(IProcessSnapshotSource? processSnapshotSource = null)
+	public TargetResolver(IProcessSnapshotSource? processSnapshotSource = null, IProcessNameCache? processNameCache = null)
 	{
 		ProcessSnapshotSource = processSnapshotSource ?? new LiveProcessSnapshotSource();
+		ProcessNameCache = processNameCache ?? new FileProcessNameCache();
 	}
 
 	public TargetInfo Resolve(TargetSelector selector)
@@ -31,26 +32,38 @@ public sealed class TargetResolver
 			return process;
 		}
 
-		var candidates = ProcessSnapshotSource.GetProcesses();
-		IReadOnlyList<TargetInfo> matches;
 		if (!string.IsNullOrWhiteSpace(selector.ProcessName))
 		{
-			matches = ResolveByProcessName(candidates, selector.ProcessName).ToArray();
+			var cachedProcess = TryResolveCachedProcessName(selector.ProcessName);
+			if (cachedProcess is not null)
+				return cachedProcess;
+
+			var candidates = ProcessSnapshotSource.GetProcesses();
+			var matches = ResolveByProcessName(candidates, selector.ProcessName).ToArray();
+			if (matches.Length == 0)
+				throw new TargetResolutionException("target-not-found", "No process matched the target selector.");
+
+			if (matches.Length > 1)
+				throw new TargetResolutionException("ambiguous-target", "More than one process matched the target selector.");
+
+			ProcessNameCache.Set(NormalizeProcessName(selector.ProcessName), matches[0].Pid);
+			return matches[0];
 		}
 		else
 		{
-			matches = candidates
+			var candidates = ProcessSnapshotSource.GetProcesses();
+			var matches = candidates
 				.Where(x => x.MainWindowTitle?.IndexOf(selector.WindowTitle!, StringComparison.OrdinalIgnoreCase) >= 0)
 				.ToArray();
+
+			if (matches.Length == 0)
+				throw new TargetResolutionException("target-not-found", "No process matched the target selector.");
+
+			if (matches.Length > 1)
+				throw new TargetResolutionException("ambiguous-target", "More than one process matched the target selector.");
+
+			return matches[0];
 		}
-
-		if (matches.Count == 0)
-			throw new TargetResolutionException("target-not-found", "No process matched the target selector.");
-
-		if (matches.Count > 1)
-			throw new TargetResolutionException("ambiguous-target", "More than one process matched the target selector.");
-
-		return matches[0];
 	}
 
 	public IReadOnlyList<TargetInfo> ListProcesses(string? nameFilter = null, bool wpfOnly = false)
@@ -74,7 +87,7 @@ public sealed class TargetResolver
 
 	private static IEnumerable<TargetInfo> ResolveByProcessName(IReadOnlyList<TargetInfo> candidates, string processName)
 	{
-		var normalizedName = Path.GetFileNameWithoutExtension(processName);
+		var normalizedName = NormalizeProcessName(processName);
 		var exactMatches = candidates
 			.Where(x => x.ProcessName.Equals(normalizedName, StringComparison.OrdinalIgnoreCase))
 			.ToArray();
@@ -85,5 +98,32 @@ public sealed class TargetResolver
 		return candidates.Where(x => x.ProcessName.IndexOf(normalizedName, StringComparison.OrdinalIgnoreCase) >= 0);
 	}
 
+	private TargetInfo? TryResolveCachedProcessName(string processName)
+	{
+		var normalizedName = NormalizeProcessName(processName);
+		var cachedPid = ProcessNameCache.TryGet(normalizedName);
+		if (!cachedPid.HasValue)
+			return null;
+
+		var process = ProcessSnapshotSource.GetProcess(cachedPid.Value);
+		if (process is not null && IsProcessNameMatch(process, normalizedName))
+			return process;
+
+		ProcessNameCache.Remove(normalizedName);
+		return null;
+	}
+
+	private static bool IsProcessNameMatch(TargetInfo process, string normalizedProcessName)
+	{
+		return process.ProcessName.Equals(normalizedProcessName, StringComparison.OrdinalIgnoreCase) ||
+			process.ProcessName.IndexOf(normalizedProcessName, StringComparison.OrdinalIgnoreCase) >= 0;
+	}
+
+	private static string NormalizeProcessName(string processName)
+	{
+		return Path.GetFileNameWithoutExtension(processName).Trim();
+	}
+
 	private IProcessSnapshotSource ProcessSnapshotSource { get; }
+	private IProcessNameCache ProcessNameCache { get; }
 }

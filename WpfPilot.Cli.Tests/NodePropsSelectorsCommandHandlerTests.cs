@@ -28,7 +28,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 				definition.NodeOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "node --pid 123 --target-id panel --props Name --ancestors --children --subtree-depth 1"));
 
 		Assert.AreEqual(0, exitCode);
@@ -53,7 +53,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 				definition.NodeOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateGuidSnapshot(targetId))),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "node --pid 123 --target-id 66667777 --props Name"));
 
 		Assert.AreEqual(0, exitCode);
@@ -73,7 +73,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 				definition.NodeOptions,
 				sessionFactory: FakeSessionFactory.Returning(noneSession),
 				output: noneOutput,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "node --pid 123 --target-id save --props none"));
 
 		Assert.AreEqual(0, noneExitCode);
@@ -87,7 +87,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 				definition.NodeOptions,
 				sessionFactory: FakeSessionFactory.Returning(defaultSession),
 				output: new StringWriter(),
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "node --pid 123 --target-id save --props default"));
 
 		Assert.AreEqual(0, defaultExitCode);
@@ -105,7 +105,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 				definition.PropsOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "props --pid 123 --target-id save --props Name,Missing"));
 
 		Assert.AreEqual(0, exitCode);
@@ -125,7 +125,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 				definition.SelectorsOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "selectors --pid 123 --target-id missing"));
 
 		Assert.AreEqual(8, exitCode);

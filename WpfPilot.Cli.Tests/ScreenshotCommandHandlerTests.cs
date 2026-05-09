@@ -30,7 +30,7 @@ public sealed class ScreenshotCommandHandlerTests
 				definition.ScreenshotOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "screenshot --pid 123 --image-format png --base64 --target-id target-1"));
 
 		Assert.AreEqual(0, exitCode);
@@ -80,7 +80,7 @@ public sealed class ScreenshotCommandHandlerTests
 				definition.ScreenshotOptions,
 				sessionFactory: FakeSessionFactory.Returning(new FakeSession(new Dictionary<string, object> { ["Value"] = "StaleElement" })),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "screenshot --pid 123 --target-id missing"));
 
 		Assert.AreEqual(8, exitCode);
@@ -101,7 +101,7 @@ public sealed class ScreenshotCommandHandlerTests
 				definition.ScreenshotOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "screenshot --pid 123 --image-format png --base64 --target-id 66667777"));
 
 		Assert.AreEqual(0, exitCode);

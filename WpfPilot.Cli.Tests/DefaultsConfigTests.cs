@@ -3,6 +3,7 @@ namespace WpfPilot.Cli.Tests;
 using System;
 using System.CommandLine;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using NUnit.Framework;
 using WpfPilot.Cli.Commands;
@@ -199,7 +200,7 @@ public sealed class DefaultsConfigTests
 	}
 
 	[Test]
-	public void ConfigGetCreatesMissingFileAndPrunesUnsetValues()
+	public void ConfigGetCreatesMissingFileAndReturnsNoOverrides()
 	{
 		var path = CreateTempDefaultsPath();
 		try
@@ -213,13 +214,41 @@ public sealed class DefaultsConfigTests
 			var data = document.RootElement.GetProperty("data");
 			Assert.AreEqual(path, data.GetProperty("defaultsPath").GetString());
 			var values = data.GetProperty("values");
-			Assert.AreEqual(1, values.GetProperty("schemaVersion").GetInt32());
-			Assert.False(values.GetProperty("common").TryGetProperty("pid", out _));
-			Assert.False(values.GetProperty("common").TryGetProperty("process", out _));
-			Assert.False(values.GetProperty("commands").GetProperty("tree").TryGetProperty("typeNames", out _));
-			Assert.False(values.GetProperty("commands").TryGetProperty("pipe", out _));
-			Assert.False(values.GetProperty("common").GetProperty("pretty").GetBoolean());
-			Assert.True(values.GetProperty("common").GetProperty("hideEmpty").GetBoolean());
+			Assert.AreEqual(0, values.EnumerateObject().Count());
+		}
+		finally
+		{
+			DeleteTempDefaults(path);
+		}
+	}
+
+	[Test]
+	public void ConfigGetReturnsOnlyOverrides()
+	{
+		var path = CreateTempDefaultsPath();
+		try
+		{
+			RunProgram(new[] { "config", "set", "common.pretty", "true" }, path, out var prettyExitCode);
+			RunProgram(new[] { "config", "set", "commands.tree.limit", "200" }, path, out var limitExitCode);
+			RunProgram(new[] { "config", "set", "commands.tree.typeNames", "Button,TextBlock" }, path, out var typeNamesExitCode);
+			Assert.AreEqual(0, prettyExitCode);
+			Assert.AreEqual(0, limitExitCode);
+			Assert.AreEqual(0, typeNamesExitCode);
+
+			var output = RunProgram(new[] { "config", "get", "--hide-empty", "false", "--pretty", "false" }, path, out var exitCode);
+
+			Assert.AreEqual(0, exitCode);
+			using var document = JsonDocument.Parse(output);
+			var values = document.RootElement.GetProperty("data").GetProperty("values");
+			Assert.False(values.TryGetProperty("schemaVersion", out _));
+			Assert.True(values.GetProperty("common").GetProperty("pretty").GetBoolean());
+			Assert.False(values.GetProperty("common").TryGetProperty("hideEmpty", out _));
+			var tree = values.GetProperty("commands").GetProperty("tree");
+			Assert.AreEqual(200, tree.GetProperty("limit").GetInt32());
+			Assert.AreEqual("Button", tree.GetProperty("typeNames")[0].GetString());
+			Assert.AreEqual("TextBlock", tree.GetProperty("typeNames")[1].GetString());
+			Assert.False(tree.TryGetProperty("shape", out _));
+			Assert.False(values.GetProperty("commands").TryGetProperty("find", out _));
 		}
 		finally
 		{
@@ -285,6 +314,56 @@ public sealed class DefaultsConfigTests
 
 			Assert.AreEqual(0, exitCode);
 			StringAssert.StartsWith("{\"ok\":true,", output);
+		}
+		finally
+		{
+			DeleteTempDefaults(path);
+		}
+	}
+
+	[Test]
+	public void ConfigGetTextValuesUsePrettyDefault()
+	{
+		var path = CreateTempDefaultsPath();
+		try
+		{
+			var defaults = CliDefaults.CreateBuiltIn();
+			defaults.Common.Format = "text";
+			defaults.Common.Pretty = true;
+			defaults.Commands.Tree.Props = new() { "Name" };
+			File.WriteAllText(path, CliDefaultsStore.Serialize(defaults));
+
+			var output = RunProgram(new[] { "config", "get" }, path, out var exitCode);
+
+			Assert.AreEqual(0, exitCode);
+			StringAssert.StartsWith("{" + Environment.NewLine, output);
+			StringAssert.Contains(Environment.NewLine + "  \"common\": {", output);
+			StringAssert.Contains(Environment.NewLine + "    \"format\": \"text\",", output);
+			StringAssert.Contains(Environment.NewLine + "    \"pretty\": true", output);
+			StringAssert.Contains(Environment.NewLine + "      \"props\": [", output);
+		}
+		finally
+		{
+			DeleteTempDefaults(path);
+		}
+	}
+
+	[Test]
+	public void ConfigGetTextValuesCanDisablePrettyDefault()
+	{
+		var path = CreateTempDefaultsPath();
+		try
+		{
+			var defaults = CliDefaults.CreateBuiltIn();
+			defaults.Common.Format = "text";
+			defaults.Common.Pretty = true;
+			defaults.Commands.Tree.Props = new() { "Name" };
+			File.WriteAllText(path, CliDefaultsStore.Serialize(defaults));
+
+			var output = RunProgram(new[] { "config", "get", "--pretty", "false" }, path, out var exitCode);
+
+			Assert.AreEqual(0, exitCode);
+			StringAssert.StartsWith("{\"common\":{\"format\":\"text\",\"pretty\":true}", output);
 		}
 		finally
 		{

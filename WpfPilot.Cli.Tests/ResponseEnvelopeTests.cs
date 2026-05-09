@@ -16,7 +16,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void SuccessEnvelopeSerializesExpectedJsonShape()
 	{
-		var factory = new CliResponseFactory(() => new DateTimeOffset(2026, 5, 8, 12, 0, 0, TimeSpan.Zero));
+		var factory = new CliResponseFactory();
 		var response = factory.Success(
 			"tree",
 			new TargetInfo(123, "App", "Main", "x64", "dotnet", true),
@@ -28,7 +28,6 @@ public sealed class ResponseEnvelopeTests
 		using var json = JsonDocument.Parse(output.ToString());
 		Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
 		Assert.AreEqual("tree", json.RootElement.GetProperty("command").GetString());
-		Assert.AreEqual("2026-05-08T12:00:00+00:00", json.RootElement.GetProperty("timestampUtc").GetString());
 		Assert.AreEqual(123, json.RootElement.GetProperty("target").GetProperty("pid").GetInt32());
 		Assert.AreEqual(2, json.RootElement.GetProperty("data").GetProperty("nodeCount").GetInt32());
 		Assert.False(json.RootElement.TryGetProperty("error", out _));
@@ -37,7 +36,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void ErrorEnvelopeSerializesExpectedJsonShape()
 	{
-		var factory = new CliResponseFactory(() => new DateTimeOffset(2026, 5, 8, 12, 0, 0, TimeSpan.Zero));
+		var factory = new CliResponseFactory();
 		var response = factory.Error("find", new CliError("no-match", "No matching node was found.", new { selector = "Button" }));
 		var output = new StringWriter();
 
@@ -54,7 +53,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void PrettyJsonUsesIndentedOutput()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success("ping", null, new { ok = true });
+		var response = new CliResponseFactory().Success("ping", null, new { ok = true });
 		var output = new StringWriter();
 
 		new CliOutput(output).Write(response, new CliOutputOptions("json", true));
@@ -66,7 +65,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void JsonHidesNullAndEmptyPropertiesByDefault()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"ping",
 			null,
 			new
@@ -92,7 +91,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void JsonCanShowNullAndEmptyProperties()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"ping",
 			null,
 			new
@@ -118,7 +117,7 @@ public sealed class ResponseEnvelopeTests
 	{
 		const string rootId = "11111111-2222-3333-4444-555566667777";
 		const string childId = "aaaaaaaa-bbbb-cccc-dddd-eeeeffff0000";
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"tree",
 			null,
 			new TreeSnapshotResult(
@@ -150,7 +149,7 @@ public sealed class ResponseEnvelopeTests
 	public void JsonOutputCanKeepFullGuidTargetIds()
 	{
 		const string targetId = "11111111-2222-3333-4444-555566667777";
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"node",
 			null,
 			new { targetId });
@@ -165,7 +164,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void TextOutputWritesCompactSuccessLine()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success("tree", null, new { nodeCount = 2 });
+		var response = new CliResponseFactory().Success("tree", null, new { nodeCount = 2 });
 		var output = new StringWriter();
 
 		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
@@ -176,7 +175,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void TextOutputWritesFlatTree()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"tree",
 			null,
 			new TreeSnapshotResult(
@@ -208,7 +207,7 @@ public sealed class ResponseEnvelopeTests
 	{
 		var child = new TreeNodeResult("open", "MenuItem", "file", Array.Empty<string>(), 2, 0, string.Empty, new Dictionary<string, object?> { ["Name"] = "Open" }, Array.Empty<TreeNodeResult>());
 		var root = new TreeNodeResult("file", "MenuItem", null, new[] { "open" }, 1, 0, string.Empty, new Dictionary<string, object?> { ["Name"] = "File" }, new[] { child });
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"tree",
 			null,
 			new TreeSnapshotResult(
@@ -235,7 +234,7 @@ public sealed class ResponseEnvelopeTests
 	public void TextOutputShortensGuidTargetIdsByDefault()
 	{
 		const string targetId = "11111111-2222-3333-4444-555566667777";
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"tree",
 			null,
 			new TreeSnapshotResult(
@@ -260,7 +259,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void TextOutputWritesCompactErrorLine()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Error("find", new CliError("no-match", "No matching node was found."));
+		var response = new CliResponseFactory().Error("find", new CliError("no-match", "No matching node was found."));
 		var output = new StringWriter();
 
 		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
@@ -271,7 +270,7 @@ public sealed class ResponseEnvelopeTests
 	[Test]
 	public void DiagnosticsAreIncludedInJsonAndWrittenToError()
 	{
-		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+		var response = new CliResponseFactory().Success(
 			"ping",
 			null,
 			new { },

@@ -256,7 +256,7 @@ public sealed class ActionCommandHandlerTests
 				definition.KeyOptions,
 				sessionFactory: FakeSessionFactory.Returning(session),
 				output: output,
-				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+				responseFactory: new CliResponseFactory())
 			.Invoke(Parse(definition.Root, "key --pid 123 --keys LeftCtrl,A"));
 
 		Assert.AreEqual(0, exitCode, output.ToString());
@@ -307,7 +307,7 @@ public sealed class ActionCommandHandlerTests
 
 	private static CliResponseFactory FixedTime()
 	{
-		return new CliResponseFactory(() => DateTimeOffset.UnixEpoch);
+		return new CliResponseFactory();
 	}
 
 	private static VisualTreeSnapshot CreateSnapshot(string textValue = "Hello")

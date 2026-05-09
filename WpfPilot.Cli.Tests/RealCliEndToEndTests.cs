@@ -539,7 +539,6 @@ public sealed class RealCliEndToEndTests
 		Assert.AreEqual(subscriptionId, message.GetProperty("subscriptionId").GetString());
 		Assert.AreEqual(streamKind, message.GetProperty("kind").GetString());
 		Assert.GreaterOrEqual(message.GetProperty("sequence").GetInt64(), 1);
-		Assert.True(message.TryGetProperty("timestampUtc", out _));
 
 		var payload = message.GetProperty("data");
 		switch (streamKind)
@@ -557,7 +556,6 @@ public sealed class RealCliEndToEndTests
 				break;
 			case "event-log":
 				Assert.AreEqual("heartbeat", payload.GetProperty("eventKind").GetString());
-				Assert.True(payload.TryGetProperty("timestampUtc", out _));
 				break;
 			default:
 				Assert.Fail($"Unhandled stream kind: {streamKind}");

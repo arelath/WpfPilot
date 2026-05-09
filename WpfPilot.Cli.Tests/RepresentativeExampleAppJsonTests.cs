@@ -89,7 +89,7 @@ public sealed class RepresentativeExampleAppJsonTests
 
 	private static CliResponseFactory FixedTime()
 	{
-		return new CliResponseFactory(() => new DateTimeOffset(2026, 5, 8, 12, 0, 0, TimeSpan.Zero));
+		return new CliResponseFactory();
 	}
 
 	private static VisualTreeSnapshot CreateSnapshot()

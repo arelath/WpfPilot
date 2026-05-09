@@ -142,7 +142,7 @@ public sealed class ProtocolCommandHandlerTests
 
 	private static CliResponseFactory FixedTimeResponseFactory()
 	{
-		return new CliResponseFactory(() => new DateTimeOffset(2026, 5, 8, 12, 0, 0, TimeSpan.Zero));
+		return new CliResponseFactory();
 	}
 
 	private sealed class FakeSessionFactory : ICliAppSessionFactory

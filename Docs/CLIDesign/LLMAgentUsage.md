@@ -11,6 +11,8 @@ a WPF app while keeping context usage low.
 - Keep JSON compact. Use `--pretty false --hide-empty true` for machine parsing.
 - Use text tree output for scanning. Use JSON only when you need structured
   fields.
+- Use `config` commands for persistent defaults. Do not edit
+  `WpfPilot.Cli.Defaults.json` by hand.
 - Do not dump the full tree by default. Filter by type, depth, root, props, and
   limit.
 - Write large outputs to local files and search them locally instead of putting
@@ -18,48 +20,56 @@ a WPF app while keeping context usage low.
 
 ## Token-Saving Defaults
 
-Recommended `WpfPilot.Cli.Defaults.json` settings for agent work:
+Prefer command-line flags for one-off calls. Use `config set` only when you will
+run the same shape of command repeatedly.
 
-```json
-{
-  "common": {
-    "format": "json",
-    "pretty": false,
-    "hideEmpty": true,
-    "useShortIds": true
-  },
-  "commands": {
-    "tree": {
-      "limit": 300,
-      "props": [
-        "Name",
-        "AutomationProperties.Name",
-        "AutomationProperties.AutomationId",
-        "Text",
-        "Content"
-      ],
-      "includePath": false,
-      "includeHidden": false
-    },
-    "find": {
-      "limit": 25,
-      "include": [
-        "properties"
-      ]
-    }
-  }
-}
+Recommended defaults for agent work:
+
+```powershell
+.\WpfPilot.Cli.exe config set common.format json
+.\WpfPilot.Cli.exe config set common.pretty false
+.\WpfPilot.Cli.exe config set common.hideEmpty true
+.\WpfPilot.Cli.exe config set common.useShortIds true
+.\WpfPilot.Cli.exe config set commands.tree.limit 300
+.\WpfPilot.Cli.exe config set commands.tree.props Name,AutomationProperties.Name,AutomationProperties.AutomationId,Text,Content
+.\WpfPilot.Cli.exe config set commands.tree.includePath false
+.\WpfPilot.Cli.exe config set commands.tree.includeHidden false
+.\WpfPilot.Cli.exe config set commands.find.limit 25
+.\WpfPilot.Cli.exe config set commands.find.include properties
 ```
 
-Leave target selection defaults blank unless you are working repeatedly against
-one known app:
+If you repeatedly target one app, set the process once:
 
-```json
-{
-  "common": {
-    "process": "Sage"
-  }
-}
+```powershell
+.\WpfPilot.Cli.exe config set common.process Sage
+```
+
+Clear a repeated target when switching apps:
+
+```powershell
+.\WpfPilot.Cli.exe config clear common.process
+```
+
+Use `config get` to see only values that differ from built-in defaults:
+
+```powershell
+.\WpfPilot.Cli.exe config get --format json --pretty false
+.\WpfPilot.Cli.exe config get common.pretty --format json --pretty false
+```
+
+Useful config commands:
+
+```powershell
+.\WpfPilot.Cli.exe config set commands.tree.typeNames Button,TextBlock,TextBox,MenuItem
+.\WpfPilot.Cli.exe config clear commands.tree.typeNames
+.\WpfPilot.Cli.exe config reset --yes
+```
+
+Use `--json` when setting `null` or a JSON array value:
+
+```powershell
+.\WpfPilot.Cli.exe config set commands.tree.typeNames null --json
+.\WpfPilot.Cli.exe config set commands.tree.props '["Name","Text","Content"]' --json
 ```
 
 ## Basic Workflow
@@ -70,6 +80,10 @@ one known app:
 .\WpfPilot.Cli.exe processes
 .\WpfPilot.Cli.exe ping --process Sage
 ```
+
+`--pid` is the fastest explicit target selector. `--process <name>` is more
+readable and now checks the last cached PID for that name before scanning
+processes.
 
 2. Get a compact shape of useful controls:
 
