@@ -18,19 +18,22 @@ public static class Program
 	{
 		var helpRequest = IsHelpRequest(args);
 		var defaults = CliDefaults.CreateBuiltIn();
-		try
+		if (!IsConfigResetCommand(args))
 		{
-			defaults = CliDefaultsStore.LoadOrCreate(defaultsPath);
-		}
-		catch (CliDefaultsException ex)
-		{
-			if (helpRequest)
-				System.Console.Error.WriteLine($"Warning: {ex.Message}");
-			else
-				return WriteError(GetCommandName(args), new CliError("invalid-config", ex.Message));
+			try
+			{
+				defaults = CliDefaultsStore.LoadOrCreate(defaultsPath);
+			}
+			catch (CliDefaultsException ex)
+			{
+				if (helpRequest)
+					System.Console.Error.WriteLine($"Warning: {ex.Message}");
+				else
+					return WriteError(GetCommandName(args), new CliError("invalid-config", ex.Message));
+			}
 		}
 
-		var definition = CliRootCommand.Create(defaults);
+		var definition = CliRootCommand.Create(defaults, defaultsPath);
 		if (args.Length == 0)
 			return definition.Root.Parse(new[] { "--help" }, new ParserConfiguration()).Invoke(new InvocationConfiguration());
 
@@ -72,7 +75,7 @@ public static class Program
 			return "root";
 
 		if (args.Length > 1 &&
-			(args[0] == "pipe" || args[0] == "stream") &&
+			(args[0] == "config" || args[0] == "pipe" || args[0] == "stream") &&
 			!args[1].StartsWith("-", System.StringComparison.Ordinal))
 		{
 			return $"{args[0]} {args[1]}";
@@ -84,5 +87,10 @@ public static class Program
 	private static bool IsHelpRequest(string[] args)
 	{
 		return args.Length == 0 || args.Any(x => x == "--help" || x == "-h" || x == "/?");
+	}
+
+	private static bool IsConfigResetCommand(string[] args)
+	{
+		return args.Length > 1 && args[0] == "config" && args[1] == "reset";
 	}
 }

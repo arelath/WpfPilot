@@ -54,12 +54,13 @@ public sealed class FindCommandHandler : CommandHandlerBase
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
+			var propertyNames = GetPropertyNames(findOptions);
 			command["AsSnapshot"] = true;
-			command["PropNames"] = GetPropertyNames(findOptions);
+			command["PropNames"] = propertyNames;
 			command["TimeoutMs"] = attachOptions.TimeoutMs;
-			var response = session.Send(command, attachOptions.TimeoutMs);
+			object? response = session.Send(command, attachOptions.TimeoutMs);
 
-			if (response is not VisualTreeSnapshot snapshot)
+			if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 				return WriteError(parseResult, "find", new CliError("protocol-error", "The target returned an unexpected visual tree response.", commandOptions), session.Target);
 
 			var tree = TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true));

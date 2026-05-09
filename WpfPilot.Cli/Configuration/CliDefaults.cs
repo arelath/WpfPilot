@@ -30,6 +30,7 @@ public sealed class CliCommonDefaults
 	public string Format { get; set; } = "json";
 	public bool Pretty { get; set; }
 	public bool HideEmpty { get; set; } = true;
+	public bool UseShortIds { get; set; } = true;
 	public bool Debug { get; set; }
 	public bool NoInject { get; set; }
 	public string? PipeId { get; set; }

@@ -13,9 +13,16 @@ public static class CliRootCommand
 
 	public static CliRootCommandDefinition Create(CliDefaults defaults)
 	{
+		return Create(defaults, CliDefaultsStore.DefaultPath);
+	}
+
+	public static CliRootCommandDefinition Create(CliDefaults defaults, string defaultsPath)
+	{
 		_ = defaults ?? throw new ArgumentNullException(nameof(defaults));
+		_ = defaultsPath ?? throw new ArgumentNullException(nameof(defaultsPath));
 
 		var commonOptions = CreateCommonOptions(defaults.Common);
+		var configOptions = CreateConfigOptions();
 		var processesOptions = CreateProcessesOptions(defaults.Commands.Processes);
 		var treeOptions = CreateTreeOptions(defaults.Commands.Tree);
 		var findOptions = CreateFindOptions(defaults.Commands.Find);
@@ -36,6 +43,29 @@ public static class CliRootCommand
 		root.SetAction(_ => 0);
 		AddCommonOptions(root, commonOptions);
 
+		var config = CreateCommand("config", "Read and edit WpfPilot.Cli defaults.");
+		var configGet = CreateCommand("get", "Read the defaults document or one config value.");
+		configGet.Add(configOptions.GetPath);
+		configGet.SetAction(parseResult => new ConfigCommandHandler(commonOptions, configOptions, defaultsPath).Get(parseResult));
+		config.Add(configGet);
+
+		var configSet = CreateCommand("set", "Set one config value.");
+		configSet.Add(configOptions.SetPath);
+		configSet.Add(configOptions.SetValue);
+		configSet.Add(configOptions.SetJson);
+		configSet.SetAction(parseResult => new ConfigCommandHandler(commonOptions, configOptions, defaultsPath).Set(parseResult));
+		config.Add(configSet);
+
+		var configClear = CreateCommand("clear", "Restore one config value to its built-in default.");
+		configClear.Add(configOptions.ClearPath);
+		configClear.SetAction(parseResult => new ConfigCommandHandler(commonOptions, configOptions, defaultsPath).Clear(parseResult));
+		config.Add(configClear);
+
+		var configReset = CreateCommand("reset", "Rewrite the defaults file with built-in defaults.");
+		configReset.Add(configOptions.ResetYes);
+		configReset.SetAction(parseResult => new ConfigCommandHandler(commonOptions, configOptions, defaultsPath).Reset(parseResult));
+		config.Add(configReset);
+
 		var pipe = CreateCommand("pipe", "Inspect reusable payload pipe state.");
 		var pipeStatus = CreateCommand("status", "Return reusable listener status.");
 		pipeStatus.SetAction(parseResult => new PipeStatusCommandHandler(commonOptions).Invoke(parseResult));
@@ -53,6 +83,7 @@ public static class CliRootCommand
 		processes.Add(processesOptions.ShowAll);
 		processes.SetAction(parseResult => new ProcessesCommandHandler(commonOptions, processesOptions).Invoke(parseResult));
 
+		root.Add(config);
 		root.Add(processes);
 		var ping = CreateCommand("ping", "Attach to a target and verify the reusable payload.");
 		ping.SetAction(parseResult => new PingCommandHandler(commonOptions).Invoke(parseResult));
@@ -163,7 +194,7 @@ public static class CliRootCommand
 		invoke.Add(invokeOptions.Code);
 		root.Add(invoke);
 
-		return new CliRootCommandDefinition(root, commonOptions, processesOptions, treeOptions, findOptions, nodeOptions, propsOptions, selectorsOptions, screenshotOptions, waitOptions, streamOptions, clickOptions, focusOptions, typeOptions, keyOptions, setOptions, raiseOptions, invokeOptions);
+		return new CliRootCommandDefinition(root, commonOptions, configOptions, processesOptions, treeOptions, findOptions, nodeOptions, propsOptions, selectorsOptions, screenshotOptions, waitOptions, streamOptions, clickOptions, focusOptions, typeOptions, keyOptions, setOptions, raiseOptions, invokeOptions);
 	}
 
 	private static Command CreateCommand(string name, string description)
@@ -200,6 +231,7 @@ public static class CliRootCommand
 		var format = CreateOption<string>("--format", "Output format.", defaults.Format);
 		var pretty = CreateBoolOption("--pretty", "Pretty-print JSON output.", defaults.Pretty);
 		var hideEmpty = CreateBoolOption("--hide-empty", "Hide null and empty JSON properties.", defaults.HideEmpty);
+		var useShortIds = CreateBoolOption("--use-short-ids", "Use 8-character TargetId suffixes in output and input resolution.", defaults.UseShortIds);
 		var debug = CreateBoolOption("--debug", "Include diagnostic details.", defaults.Debug);
 		var noInject = CreateBoolOption("--no-inject", "Fail if the reusable payload pipe is not already active.", defaults.NoInject);
 		var pipeId = CreateOption<string?>("--pipe-id", "Optional custom reusable pipe identity.", defaults.PipeId);
@@ -218,12 +250,33 @@ public static class CliRootCommand
 			format,
 			pretty,
 			hideEmpty,
+			useShortIds,
 			debug,
 			noInject,
 			pipeId,
 			allowActions,
 			allowArbitraryInvoke,
 			after);
+	}
+
+	private static CliConfigOptions CreateConfigOptions()
+	{
+		return new CliConfigOptions(
+			CreateArgument<string?>("path", "Optional dot-separated config path.", ArgumentArity.ZeroOrOne),
+			CreateArgument<string>("path", "Dot-separated config path.", ArgumentArity.ExactlyOne),
+			CreateArgument<string>("value", "Value to assign.", ArgumentArity.ExactlyOne),
+			CreateBoolOption("--json", "Parse the value as JSON.", defaultValue: false),
+			CreateArgument<string>("path", "Dot-separated config path.", ArgumentArity.ExactlyOne),
+			CreateBoolOption("--yes", "Confirm resetting the defaults file.", defaultValue: false));
+	}
+
+	private static Argument<T> CreateArgument<T>(string name, string description, ArgumentArity arity)
+	{
+		return new Argument<T>(name)
+		{
+			Description = description,
+			Arity = arity,
+		};
 	}
 
 	private static CliProcessesOptions CreateProcessesOptions(CliProcessesDefaults defaults)
@@ -500,6 +553,7 @@ public static class CliRootCommand
 		root.Add(commonOptions.Format);
 		root.Add(commonOptions.Pretty);
 		root.Add(commonOptions.HideEmpty);
+		root.Add(commonOptions.UseShortIds);
 		root.Add(commonOptions.Debug);
 		root.Add(commonOptions.NoInject);
 		root.Add(commonOptions.PipeId);
@@ -532,6 +586,7 @@ public static class CliRootCommand
 public sealed record CliRootCommandDefinition(
 	RootCommand Root,
 	CliCommonOptions Options,
+	CliConfigOptions ConfigOptions,
 	CliProcessesOptions ProcessesOptions,
 	CliTreeOptions TreeOptions,
 	CliFindOptions FindOptions,
@@ -557,12 +612,21 @@ public sealed record CliCommonOptions(
 	Option<string> Format,
 	Option<bool> Pretty,
 	Option<bool> HideEmpty,
+	Option<bool> UseShortIds,
 	Option<bool> Debug,
 	Option<bool> NoInject,
 	Option<string?> PipeId,
 	Option<bool> AllowActions,
 	Option<bool> AllowArbitraryInvoke,
 	Option<string> After);
+
+public sealed record CliConfigOptions(
+	Argument<string?> GetPath,
+	Argument<string> SetPath,
+	Argument<string> SetValue,
+	Option<bool> SetJson,
+	Argument<string> ClearPath,
+	Option<bool> ResetYes);
 
 public sealed record CliProcessesOptions(Option<string?> Name, Option<bool> ShowAll);
 

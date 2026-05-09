@@ -17,6 +17,7 @@ public sealed class CommandParsingTests
 		CollectionAssert.AreEquivalent(
 			new[]
 			{
+				"config",
 				"processes",
 				"ping",
 				"pipe",
@@ -37,6 +38,27 @@ public sealed class CommandParsingTests
 				"invoke",
 			},
 			commandNames);
+	}
+
+	[Test]
+	public void ConfigContainsExpectedSubcommands()
+	{
+		var definition = CliRootCommand.Create();
+		var configCommand = definition.Root.Subcommands.Single(x => x.Name == "config");
+		var commandNames = configCommand.Subcommands.Select(x => x.Name).ToArray();
+
+		CollectionAssert.AreEquivalent(
+			new[]
+			{
+				"get",
+				"set",
+				"clear",
+				"reset",
+			},
+			commandNames);
+
+		var removedPathCommand = definition.Root.Parse("config path", new System.CommandLine.ParserConfiguration());
+		Assert.IsNotEmpty(removedPathCommand.Errors);
 	}
 
 	[Test]
@@ -71,7 +93,7 @@ public sealed class CommandParsingTests
 	{
 		var definition = CliRootCommand.Create();
 		var result = definition.Root.Parse(
-			"tree --pid 123 --timeout-ms 42 --format text --pretty --hide-empty false --debug --no-inject --pipe-id session-a --allow-actions --allow-arbitrary-invoke --after target",
+			"tree --pid 123 --timeout-ms 42 --format text --pretty --hide-empty false --use-short-ids false --debug --no-inject --pipe-id session-a --allow-actions --allow-arbitrary-invoke --after target",
 			new System.CommandLine.ParserConfiguration());
 
 		Assert.IsEmpty(result.Errors);
@@ -80,6 +102,7 @@ public sealed class CommandParsingTests
 		Assert.AreEqual("text", result.GetValue(definition.Options.Format));
 		Assert.True(result.GetValue(definition.Options.Pretty));
 		Assert.False(result.GetValue(definition.Options.HideEmpty));
+		Assert.False(result.GetValue(definition.Options.UseShortIds));
 		Assert.True(result.GetValue(definition.Options.Debug));
 		Assert.True(result.GetValue(definition.Options.NoInject));
 		Assert.AreEqual("session-a", result.GetValue(definition.Options.PipeId));
@@ -99,6 +122,7 @@ public sealed class CommandParsingTests
 		Assert.AreEqual("json", result.GetValue(definition.Options.Format));
 		Assert.False(result.GetValue(definition.Options.Pretty));
 		Assert.True(result.GetValue(definition.Options.HideEmpty));
+		Assert.True(result.GetValue(definition.Options.UseShortIds));
 		Assert.False(result.GetValue(definition.Options.Debug));
 		Assert.False(result.GetValue(definition.Options.NoInject));
 		Assert.False(result.GetValue(definition.Options.AllowActions));

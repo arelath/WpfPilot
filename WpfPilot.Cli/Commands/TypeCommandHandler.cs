@@ -31,7 +31,7 @@ public sealed class TypeCommandHandler : CommandHandlerBase
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			using var session = SessionFactory.Attach(selector, attach, TargetResolver);
-			var target = ActionSupport.ResolveOptionalTarget(session, attach.TimeoutMs, parseResult, TypeOptions.Selector);
+			var target = ActionSupport.ResolveOptionalTarget(session, attach.TimeoutMs, parseResult, TypeOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
 
 			var command = CliAppSession.CreateCommand(nameof(TypeTextCommand));
 			command["Text"] = text;

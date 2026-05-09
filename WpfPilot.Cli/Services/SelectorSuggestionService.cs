@@ -6,7 +6,7 @@ using System.Linq;
 
 public sealed class SelectorSuggestionService
 {
-	public IReadOnlyList<SelectorSuggestion> Suggest(TreeNodeResult node)
+	public IReadOnlyList<SelectorSuggestion> Suggest(TreeNodeResult node, bool useShortIds = true)
 	{
 		_ = node ?? throw new ArgumentNullException(nameof(node));
 
@@ -25,7 +25,7 @@ public sealed class SelectorSuggestionService
 			"Structural path fallback."));
 		suggestions.Add(new SelectorSuggestion(
 			"target-id",
-			node.TargetId,
+			TargetIdService.ToDisplayId(node.TargetId, useShortIds),
 			0.4,
 			"Current snapshot TargetId."));
 

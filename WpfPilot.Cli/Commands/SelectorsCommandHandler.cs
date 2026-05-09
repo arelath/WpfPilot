@@ -47,14 +47,19 @@ public sealed class SelectorsCommandHandler : CommandHandlerBase
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			var tree = FetchTree(session, attachOptions.TimeoutMs);
-			var node = tree.Nodes.FirstOrDefault(x => x.TargetId == targetId);
-			if (node is null)
+			var resolution = TargetIdService.Resolve(tree.Nodes.Select(x => x.TargetId), targetId, parseResult.GetValue(CommonOptions.UseShortIds));
+			if (resolution.Status == TargetIdResolutionStatus.Ambiguous)
+				return WriteError(parseResult, "selectors", new CliError("ambiguous-target", $"TargetId `{targetId}` matched more than one element.", resolution.Matches), session.Target);
+
+			if (resolution.TargetId is null)
 				return WriteError(parseResult, "selectors", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
+
+			var node = tree.Nodes.First(x => x.TargetId == resolution.TargetId);
 
 			return WriteSuccess(parseResult, "selectors", session.Target, new
 			{
-				targetId,
-				suggestions = SelectorSuggestionService.Suggest(node),
+				targetId = resolution.TargetId,
+				suggestions = SelectorSuggestionService.Suggest(node, parseResult.GetValue(CommonOptions.UseShortIds)),
 			});
 		}
 		catch (TargetResolutionException ex)
@@ -78,11 +83,12 @@ public sealed class SelectorsCommandHandler : CommandHandlerBase
 	private TreeSnapshotResult FetchTree(ICliAppSession session, int timeoutMs)
 	{
 		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
+		var propertyNames = NodeCommandHandler.GetNodePropertyNames();
 		command["AsSnapshot"] = true;
-		command["PropNames"] = NodeCommandHandler.GetNodePropertyNames();
+		command["PropNames"] = propertyNames;
 		command["TimeoutMs"] = timeoutMs;
-		var response = session.Send(command, timeoutMs);
-		if (response is not VisualTreeSnapshot snapshot)
+		object? response = session.Send(command, timeoutMs);
+		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
 
 		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true));

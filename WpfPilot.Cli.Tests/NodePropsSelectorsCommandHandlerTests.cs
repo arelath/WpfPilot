@@ -42,6 +42,26 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 	}
 
 	[Test]
+	public void NodeAcceptsShortGuidTargetIdSuffix()
+	{
+		const string targetId = "11111111-2222-3333-4444-555566667777";
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+
+		var exitCode = new NodeCommandHandler(
+				definition.Options,
+				definition.NodeOptions,
+				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateGuidSnapshot(targetId))),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "node --pid 123 --target-id 66667777 --props Name"));
+
+		Assert.AreEqual(0, exitCode);
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.AreEqual("66667777", json.RootElement.GetProperty("data").GetProperty("node").GetProperty("targetId").GetString());
+	}
+
+	[Test]
 	public void NodeSupportsDefaultAndNoProperties()
 	{
 		var definition = CliRootCommand.Create();
@@ -142,6 +162,19 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 					}),
 			},
 			new[] { "Name", "Content", "AutomationProperties.AutomationId", "IsVisible" },
+			new Dictionary<string, object?>());
+	}
+
+	private static VisualTreeSnapshot CreateGuidSnapshot(string targetId)
+	{
+		return new VisualTreeSnapshot(
+			new[] { "root" },
+			new[]
+			{
+				new VisualTreeNodeDto("root", "Window", null, new[] { targetId }, new Dictionary<string, object?> { ["Name"] = "Main", ["IsVisible"] = true }),
+				new VisualTreeNodeDto(targetId, "Button", "root", Array.Empty<string>(), new Dictionary<string, object?> { ["Name"] = "SaveButton", ["IsVisible"] = true }),
+			},
+			new[] { "Name", "IsVisible" },
 			new Dictionary<string, object?>());
 	}
 

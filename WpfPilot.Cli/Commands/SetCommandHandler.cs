@@ -32,7 +32,7 @@ public sealed class SetCommandHandler : CommandHandlerBase
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
-			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, SetOptions.Selector);
+			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, SetOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
 			var command = CliAppSession.CreateCommand(nameof(SetPropertyCommand));
 			command["TargetId"] = target.TargetId;
 			command["PropertyName"] = property;

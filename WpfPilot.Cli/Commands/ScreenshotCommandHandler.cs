@@ -4,11 +4,13 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
+using System.Linq;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 
 public sealed class ScreenshotCommandHandler : CommandHandlerBase
@@ -43,11 +45,12 @@ public sealed class ScreenshotCommandHandler : CommandHandlerBase
 		try
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
+			var effectiveTargetId = ResolveTargetId(parseResult, session, attachOptions.TimeoutMs, targetId);
 			var command = CliAppSession.CreateCommand(nameof(ScreenshotCommand));
 			command["Format"] = imageFormat;
 			command["TimeoutMs"] = attachOptions.TimeoutMs;
-			if (!string.IsNullOrWhiteSpace(targetId))
-				command["TargetId"] = targetId;
+			if (!string.IsNullOrWhiteSpace(effectiveTargetId))
+				command["TargetId"] = effectiveTargetId;
 
 			var response = session.Send(command, attachOptions.TimeoutMs);
 			var staleValue = GetResponseValue(response, "Value")?.ToString();
@@ -60,7 +63,7 @@ public sealed class ScreenshotCommandHandler : CommandHandlerBase
 
 			var data = ScreenshotFileService.CreateResult(
 				base64Screenshot,
-				new ScreenshotFileOptions(targetId, imageFormat, outputPath, includeBase64));
+				new ScreenshotFileOptions(effectiveTargetId, imageFormat, outputPath, includeBase64));
 			return WriteSuccess(parseResult, "screenshot", session.Target, data);
 		}
 		catch (ArgumentException ex)
@@ -102,6 +105,37 @@ public sealed class ScreenshotCommandHandler : CommandHandlerBase
 		}
 
 		return PropInfo.GetPropertyValue(response, name);
+	}
+
+	private string? ResolveTargetId(ParseResult parseResult, ICliAppSession session, int timeoutMs, string? targetId)
+	{
+		if (string.IsNullOrWhiteSpace(targetId))
+			return targetId;
+
+		var useShortIds = parseResult.GetValue(CommonOptions.UseShortIds);
+		if (!useShortIds || !TargetIdService.IsShortIdCandidate(targetId))
+			return targetId;
+
+		var snapshot = FetchSnapshot(session, timeoutMs);
+		var resolution = TargetIdService.Resolve(snapshot.Nodes.Select(x => x.TargetId), targetId, useShortIds);
+		if (resolution.Status == TargetIdResolutionStatus.Ambiguous)
+			throw new CliAppSessionException("ambiguous-target", $"TargetId `{targetId}` matched more than one element.");
+
+		return resolution.TargetId ?? targetId;
+	}
+
+	private static VisualTreeSnapshot FetchSnapshot(ICliAppSession session, int timeoutMs)
+	{
+		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
+		var propertyNames = new[] { "IsVisible" };
+		command["AsSnapshot"] = true;
+		command["PropNames"] = propertyNames;
+		command["TimeoutMs"] = timeoutMs;
+		object? response = session.Send(command, timeoutMs);
+		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
+			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
+
+		return snapshot;
 	}
 
 	private CliScreenshotOptions ScreenshotOptions { get; }

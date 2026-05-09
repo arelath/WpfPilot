@@ -114,6 +114,55 @@ public sealed class ResponseEnvelopeTests
 	}
 
 	[Test]
+	public void JsonOutputShortensGuidTargetIdsByDefault()
+	{
+		const string rootId = "11111111-2222-3333-4444-555566667777";
+		const string childId = "aaaaaaaa-bbbb-cccc-dddd-eeeeffff0000";
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"tree",
+			null,
+			new TreeSnapshotResult(
+				"flat",
+				new[] { rootId },
+				2,
+				2,
+				false,
+				new[]
+				{
+					new TreeNodeResult(rootId, "Window", null, new[] { childId }, 0, 0, string.Empty, new Dictionary<string, object?>(), Array.Empty<TreeNodeResult>()),
+					new TreeNodeResult(childId, "Button", rootId, Array.Empty<string>(), 1, 0, string.Empty, new Dictionary<string, object?>(), Array.Empty<TreeNodeResult>()),
+				},
+				Array.Empty<TreeNodeResult>(),
+				Array.Empty<string>()));
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("json", false, HideEmpty: false));
+
+		using var json = JsonDocument.Parse(output.ToString());
+		var data = json.RootElement.GetProperty("data");
+		Assert.AreEqual("66667777", data.GetProperty("rootIds")[0].GetString());
+		Assert.AreEqual("66667777", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
+		Assert.AreEqual("ffff0000", data.GetProperty("nodes")[0].GetProperty("childIds")[0].GetString());
+		Assert.AreEqual("66667777", data.GetProperty("nodes")[1].GetProperty("parentId").GetString());
+	}
+
+	[Test]
+	public void JsonOutputCanKeepFullGuidTargetIds()
+	{
+		const string targetId = "11111111-2222-3333-4444-555566667777";
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"node",
+			null,
+			new { targetId });
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("json", false, HideEmpty: false, UseShortIds: false));
+
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.AreEqual(targetId, json.RootElement.GetProperty("data").GetProperty("targetId").GetString());
+	}
+
+	[Test]
 	public void TextOutputWritesCompactSuccessLine()
 	{
 		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success("tree", null, new { nodeCount = 2 });
@@ -179,6 +228,32 @@ public sealed class ResponseEnvelopeTests
 			$"tree nested returned=2 total=2{Environment.NewLine}" +
 			$"- MenuItem targetId=file Name=\"File\"{Environment.NewLine}" +
 			$"  - MenuItem targetId=open Name=\"Open\"{Environment.NewLine}";
+		Assert.AreEqual(expected, output.ToString());
+	}
+
+	[Test]
+	public void TextOutputShortensGuidTargetIdsByDefault()
+	{
+		const string targetId = "11111111-2222-3333-4444-555566667777";
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"tree",
+			null,
+			new TreeSnapshotResult(
+				"flat",
+				new[] { targetId },
+				1,
+				1,
+				false,
+				new[] { new TreeNodeResult(targetId, "Button", null, Array.Empty<string>(), 0, 0, string.Empty, new Dictionary<string, object?>(), Array.Empty<TreeNodeResult>()) },
+				Array.Empty<TreeNodeResult>(),
+				Array.Empty<string>()));
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
+
+		var expected =
+			$"tree flat returned=1 total=1{Environment.NewLine}" +
+			$"- Button targetId=66667777{Environment.NewLine}";
 		Assert.AreEqual(expected, output.ToString());
 	}
 

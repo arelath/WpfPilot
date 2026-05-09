@@ -30,7 +30,7 @@ public sealed class RaiseCommandHandler : CommandHandlerBase
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
-			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, RaiseOptions.Selector);
+			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, RaiseOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
 			var command = CliAppSession.CreateCommand(nameof(KnownRoutedEventCommand));
 			command["TargetId"] = target.TargetId;
 			command["EventName"] = eventName;

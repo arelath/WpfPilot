@@ -5,6 +5,9 @@
 Add a JSON defaults file for `WpfPilot.Cli.exe` so users and agents can control
 the CLI's normal option defaults without repeating flags on every command.
 
+See [Defaults Config CLI Management](DefaultsConfigCommands.md) for the design
+for reading, setting, clearing, and resetting these values from the CLI.
+
 The file is named:
 
 ```text
@@ -98,6 +101,7 @@ as JSON arrays. The command-line surface remains comma-separated text.
     "format": "json",
     "pretty": false,
     "hideEmpty": true,
+    "useShortIds": true,
     "debug": false,
     "noInject": false,
     "pipeId": null,
@@ -354,6 +358,9 @@ Validation should happen before target resolution or injection.
 - `format` must be `json` or `text`.
 - `hideEmpty` controls whether JSON output removes null values, empty strings,
   empty arrays, and empty objects.
+- `useShortIds` controls whether GUID `TargetId` values are displayed as their
+  last 8 characters and whether 8-character target IDs are resolved back to the
+  full target-side GUID before commands are sent.
 - `after` must be `none`, `target`, or `tree`.
 - `tree.shape` must be `flat` or `nested`.
 - `tree.typeNames` may be `null` or an array of exact WPF type names to include
@@ -434,6 +441,10 @@ Add tests around the configuration layer and CLI startup:
 - `common.hideEmpty = true` removes null values, empty strings, empty arrays,
   and empty objects from JSON output by default.
 - `--hide-empty false` keeps null and empty JSON properties for diagnostics.
+- `common.useShortIds = true` shortens GUID target IDs in JSON/text output and
+  accepts 8-character target ID suffixes for targeted commands.
+- `--use-short-ids false` keeps full GUID target IDs in output and requires full
+  IDs for lookup.
 - The generated file snapshot contains every option currently registered in
   `CliRootCommand`.
 

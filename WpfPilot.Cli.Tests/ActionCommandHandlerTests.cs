@@ -81,6 +81,31 @@ public sealed class ActionCommandHandlerTests
 	}
 
 	[Test]
+	public void ActionCommandsAcceptShortGuidTargetIdSuffix()
+	{
+		const string targetId = "11111111-2222-3333-4444-555566667777";
+		var definition = CliRootCommand.Create();
+		var session = new FakeSession(CreateGuidSnapshot(targetId), new Dictionary<string, object> { ["Success"] = true });
+		var output = new StringWriter();
+
+		var exitCode = new ClickCommandHandler(
+				definition.Options,
+				definition.ClickOptions,
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: FixedTime())
+			.Invoke(Parse(definition.Root, "click --pid 123 --target-id 66667777"));
+
+		Assert.AreEqual(0, exitCode, output.ToString());
+		Assert.AreEqual("GetVisualTreeCommand", session.Commands[0]["Kind"]);
+		Assert.AreEqual("ClickCommand", session.Commands[1]["Kind"]);
+		Assert.AreEqual(targetId, session.Commands[1]["TargetId"]);
+
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.AreEqual("66667777", json.RootElement.GetProperty("data").GetProperty("resolvedTarget").GetProperty("targetId").GetString());
+	}
+
+	[Test]
 	public void ClickDoubleUsesKnownRoutedEventCommand()
 	{
 		AssertAction("click --pid 123 --target-id save --double", "KnownRoutedEventCommand", command =>
@@ -295,6 +320,19 @@ public sealed class ActionCommandHandlerTests
 				new VisualTreeNodeDto("save", "Button", "root", new string[0], new Dictionary<string, object?> { ["Name"] = "SaveButton", ["Text"] = textValue, ["IsVisible"] = true, ["IsEnabled"] = true }),
 			},
 			new[] { "Name", "Text", "IsVisible", "IsEnabled" },
+			new Dictionary<string, object?>());
+	}
+
+	private static VisualTreeSnapshot CreateGuidSnapshot(string targetId)
+	{
+		return new VisualTreeSnapshot(
+			new[] { "root" },
+			new[]
+			{
+				new VisualTreeNodeDto("root", "Window", null, new[] { targetId }, new Dictionary<string, object?> { ["Name"] = "Main", ["IsVisible"] = true }),
+				new VisualTreeNodeDto(targetId, "Button", "root", new string[0], new Dictionary<string, object?> { ["Name"] = "SaveButton", ["IsVisible"] = true, ["IsEnabled"] = true }),
+			},
+			new[] { "Name", "IsVisible", "IsEnabled" },
 			new Dictionary<string, object?>());
 	}
 

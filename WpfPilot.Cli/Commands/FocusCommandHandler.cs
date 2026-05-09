@@ -28,7 +28,7 @@ public sealed class FocusCommandHandler : CommandHandlerBase
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			using var session = SessionFactory.Attach(selector, attach, TargetResolver);
-			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, FocusOptions.Selector);
+			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, FocusOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
 			var command = CliAppSession.CreateCommand(nameof(FocusCommand));
 			command["TargetId"] = target.TargetId;
 			command["TimeoutMs"] = attach.TimeoutMs;

@@ -70,13 +70,22 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 			command["AsSnapshot"] = true;
 			command["PropNames"] = propertyNames;
 			command["TimeoutMs"] = attachOptions.TimeoutMs;
-			var response = session.Send(command, attachOptions.TimeoutMs);
+			object? response = session.Send(command, attachOptions.TimeoutMs);
 
-			if (response is not VisualTreeSnapshot snapshot)
+			if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 				return WriteError(parseResult, "tree", new CliError("protocol-error", "The target returned an unexpected visual tree response.", commandOptions), session.Target);
 
-			if (!string.IsNullOrWhiteSpace(treeOptions.RootTargetId) && snapshot.Nodes.All(x => x.TargetId != treeOptions.RootTargetId))
-				return WriteError(parseResult, "tree", new CliError("stale-target", $"TargetId `{treeOptions.RootTargetId}` was not found in the current visual tree.", commandOptions), session.Target);
+			if (!string.IsNullOrWhiteSpace(treeOptions.RootTargetId))
+			{
+				var resolution = TargetIdService.Resolve(snapshot.Nodes.Select(x => x.TargetId), treeOptions.RootTargetId, parseResult.GetValue(CommonOptions.UseShortIds));
+				if (resolution.Status == TargetIdResolutionStatus.Ambiguous)
+					return WriteError(parseResult, "tree", new CliError("ambiguous-target", $"TargetId `{treeOptions.RootTargetId}` matched more than one element.", resolution.Matches), session.Target);
+
+				if (resolution.TargetId is null)
+					return WriteError(parseResult, "tree", new CliError("stale-target", $"TargetId `{treeOptions.RootTargetId}` was not found in the current visual tree.", commandOptions), session.Target);
+
+				treeOptions = treeOptions with { RootTargetId = resolution.TargetId };
+			}
 
 			var data = TreeSnapshotService.Shape(snapshot, treeOptions);
 			return WriteSuccess(parseResult, "tree", session.Target, data);

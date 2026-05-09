@@ -72,7 +72,8 @@ public abstract class CommandHandlerBase : ICommandHandler
 		return new CliOutputOptions(
 			parseResult.GetValue(CommonOptions.Format),
 			parseResult.GetValue(CommonOptions.Pretty),
-			parseResult.GetValue(CommonOptions.HideEmpty));
+			parseResult.GetValue(CommonOptions.HideEmpty),
+			parseResult.GetValue(CommonOptions.UseShortIds));
 	}
 
 	protected TargetSelector GetTargetSelector(ParseResult parseResult)

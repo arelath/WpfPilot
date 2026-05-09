@@ -34,7 +34,7 @@ public sealed class VisualTreeSnapshot
 	public List<string> RequestedProperties { get; set; }
 	public Dictionary<string, object?> Metadata { get; set; }
 
-	internal static VisualTreeSnapshot FromNodes(
+	public static VisualTreeSnapshot FromNodes(
 		IReadOnlyList<Dictionary<string, object?>> nodes,
 		IEnumerable<string> requestedProperties)
 	{

@@ -34,7 +34,7 @@ public sealed class InvokeCommandHandler : CommandHandlerBase
 			var codePayload = string.IsNullOrWhiteSpace(code) ? null : ParseCodePayload(code!);
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
-			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, InvokeOptions.Selector);
+			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, InvokeOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
 			var command = CliAppSession.CreateCommand(string.IsNullOrWhiteSpace(code) ? nameof(KnownOperationCommand) : nameof(InvokeCommand));
 			command["TargetId"] = target.TargetId;
 			if (string.IsNullOrWhiteSpace(code))

@@ -11,7 +11,12 @@ Running the CLI with no arguments displays the root help, the same as
 `--help`.
 
 See [Architecture](Architecture.md) for the implemented CLI classes and WpfPilot
-changes. See [Milestones](Milestones.md) for the completion checklist.
+changes. See [Milestones](Milestones.md) for the completion checklist. See
+[LLM Agent Usage](LLMAgentUsage.md) for a concise, token-conscious operational
+guide. See [Defaults Config](DefaultsConfig.md) and
+[Defaults Config CLI Management](DefaultsConfigCommands.md) for configurable
+CLI defaults. See [Drag and Drop Support Design](DragDropDesign.md) for the
+framework-first drag/drop design and later CLI command shape.
 
 ## Goals
 
@@ -209,6 +214,8 @@ Common options:
 --timeout-ms <int>       Default: 10000
 --format json|text       Default: json
 --pretty                 Pretty-print JSON
+--hide-empty             Hide null and empty JSON properties
+--use-short-ids          Show GUID TargetIds as 8-character suffixes and accept those suffixes as input
 --debug                  Include diagnostic details in error responses
 --no-inject              Fail if the reusable target pipe is not already active
 --pipe-id <name>         Optional custom pipe identity, defaults to pid-based
@@ -224,6 +231,13 @@ logs should go to stderr so agents can parse stdout safely.
 them to stderr. For expected, stable CLI errors this includes command and error
 code details rather than stack traces; unexpected process-level failures may
 still be reported by the host runtime.
+
+`--use-short-ids` defaults to `true`. When enabled, GUID `targetId`, `parentId`,
+`childIds`, and `rootIds` values are printed as the last 8 characters of the
+GUID. Targeted commands such as `node`, `props`, `selectors`, `screenshot`,
+`stream screenshot`, and action commands resolve those 8-character suffixes back
+to the full target-side ID before sending a payload command. Use
+`--use-short-ids false` to print and require full GUIDs.
 
 ## Build Artifact
 
@@ -452,7 +466,7 @@ visual-tree|visual-tree-delta|screenshot|event-log
 --interval-ms <int>      Default: 1000.
 --duration-ms <int>      Optional. Stop automatically after this duration.
 --props <csv>            Properties for visual-tree streams.
---target-id <guid>       Optional target for screenshots or scoped streams.
+--target-id <id>         Optional target for screenshots or scoped streams. Accepts full or short IDs.
 --image-format png|jpg|jpeg|bmp|gif
 ```
 
@@ -530,7 +544,7 @@ Options:
 --props <csv>            Property names to include. Default: compact agent set.
 --props default          Use WpfPilot's default property set.
 --props none             Return structure only.
---root <targetId>        Return only a subtree.
+--root <targetId>        Return only a subtree. Accepts full or short IDs.
 --max-depth <int>        Limit tree depth after capture.
 --shape flat|nested      Default: flat.
 --type-names <csv>       Include only exact WPF type names, e.g. Button,TextBlock,TextBox,MenuItem.
@@ -685,7 +699,7 @@ WpfPilot.Cli.exe node --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a4300
 Options:
 
 ```text
---target-id <guid>       Required.
+--target-id <id>         Required. Accepts full or short IDs.
 --props <csv|default>    Properties to include.
 --ancestors              Include ancestor summaries.
 --children               Include direct child summaries.
@@ -773,7 +787,7 @@ WpfPilot.Cli.exe props --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d553a430
 Options:
 
 ```text
---target-id <guid>       Required.
+--target-id <id>         Required. Accepts full or short IDs.
 --props <csv>            Include selected property names.
 ```
 
@@ -876,7 +890,7 @@ WpfPilot.Cli.exe screenshot --pid 1234 --target-id 6f0cc4c7-c9bd-45a3-9f0f-10d55
 Options:
 
 ```text
---target-id <guid>       Optional. If omitted, capture the main window.
+--target-id <id>         Optional. If omitted, capture the main window. Accepts full or short IDs.
 --image-format png|jpg|jpeg|bmp|gif
 --out <path>             Write image bytes to this path.
 --base64                 Return image bytes in JSON instead of writing a file.
@@ -1020,7 +1034,7 @@ capabilities, but the CLI should make them unmistakable:
 Mutating commands should support two targeting styles:
 
 ```text
---target-id <guid>       Use a `TargetId` from a recent tree/find/node response.
+--target-id <id>         Use a full `TargetId` or, by default, its 8-character suffix.
 --selector ...           Use find-style filters and resolve a current target.
 ```
 
@@ -1179,7 +1193,7 @@ Options:
 
 ```text
 --text <text>            Required.
---target-id <guid>       Optional target to focus before typing.
+--target-id <id>         Optional target to focus before typing. Accepts full or short IDs.
 --clear-first            Clear the target first when a target or selector is used.
 --after none|target|tree Default: none.
 ```

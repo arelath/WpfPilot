@@ -46,9 +46,14 @@ public sealed class PropsCommandHandler : CommandHandlerBase
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			var tree = FetchTree(session, attachOptions.TimeoutMs, propertyNames);
-			var node = tree.Nodes.FirstOrDefault(x => x.TargetId == targetId);
-			if (node is null)
+			var resolution = TargetIdService.Resolve(tree.Nodes.Select(x => x.TargetId), targetId, parseResult.GetValue(CommonOptions.UseShortIds));
+			if (resolution.Status == TargetIdResolutionStatus.Ambiguous)
+				return WriteError(parseResult, "props", new CliError("ambiguous-target", $"TargetId `{targetId}` matched more than one element.", resolution.Matches), session.Target);
+
+			if (resolution.TargetId is null)
 				return WriteError(parseResult, "props", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
+
+			var node = tree.Nodes.First(x => x.TargetId == resolution.TargetId);
 
 			var properties = propertyNames
 				.Where(node.Properties.ContainsKey)
@@ -57,7 +62,7 @@ public sealed class PropsCommandHandler : CommandHandlerBase
 
 			return WriteSuccess(parseResult, "props", session.Target, new
 			{
-				targetId,
+				targetId = resolution.TargetId,
 				properties,
 				missingProperties = missing,
 			});
@@ -86,8 +91,8 @@ public sealed class PropsCommandHandler : CommandHandlerBase
 		command["AsSnapshot"] = true;
 		command["PropNames"] = propertyNames;
 		command["TimeoutMs"] = timeoutMs;
-		var response = session.Send(command, timeoutMs);
-		if (response is not VisualTreeSnapshot snapshot)
+		object? response = session.Send(command, timeoutMs);
+		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
 
 		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true));

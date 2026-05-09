@@ -63,17 +63,21 @@ public sealed class NodeCommandHandler : CommandHandlerBase
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			var tree = FetchTree(session, attachOptions.TimeoutMs, propertySelection.OutputProperties);
+			var resolution = TargetIdService.Resolve(tree.Nodes.Select(x => x.TargetId), targetId, parseResult.GetValue(CommonOptions.UseShortIds));
+			if (resolution.Status == TargetIdResolutionStatus.Ambiguous)
+				return WriteError(parseResult, "node", new CliError("ambiguous-target", $"TargetId `{targetId}` matched more than one element.", resolution.Matches), session.Target);
+
+			if (resolution.TargetId is null)
+				return WriteError(parseResult, "node", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
+
 			var data = NodeSnapshotService.GetNode(
 				tree,
 				new NodeSnapshotOptions(
-					targetId,
+					resolution.TargetId,
 					parseResult.GetValue(NodeOptions.Ancestors),
 					parseResult.GetValue(NodeOptions.Children),
 					includeSubtree,
 					subtreeDepth ?? int.MaxValue));
-
-			if (data is null)
-				return WriteError(parseResult, "node", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
 
 			return WriteSuccess(parseResult, "node", session.Target, data);
 		}
@@ -101,8 +105,8 @@ public sealed class NodeCommandHandler : CommandHandlerBase
 		command["AsSnapshot"] = true;
 		command["PropNames"] = propertyNames;
 		command["TimeoutMs"] = timeoutMs;
-		var response = session.Send(command, timeoutMs);
-		if (response is not VisualTreeSnapshot snapshot)
+		object? response = session.Send(command, timeoutMs);
+		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
 
 		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true, OutputProperties: propertyNames));

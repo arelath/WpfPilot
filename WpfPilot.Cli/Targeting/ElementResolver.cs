@@ -12,13 +12,13 @@ public sealed class ElementResolver
 		FindSnapshotService = findSnapshotService ?? new FindSnapshotService();
 	}
 
-	public TreeNodeResult Resolve(TreeSnapshotResult snapshot, ElementSelector selector)
+	public TreeNodeResult Resolve(TreeSnapshotResult snapshot, ElementSelector selector, bool useShortIds = true)
 	{
 		_ = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
 		_ = selector ?? throw new ArgumentNullException(nameof(selector));
 
 		if (!string.IsNullOrWhiteSpace(selector.TargetId))
-			return ResolveTargetId(snapshot, selector.TargetId);
+			return ResolveTargetId(snapshot, selector.TargetId, useShortIds);
 
 		var findOptions = ToFindOptions(selector);
 		if (!HasAnyFilter(selector))
@@ -46,11 +46,21 @@ public sealed class ElementResolver
 		return candidates[0];
 	}
 
-	private static TreeNodeResult ResolveTargetId(TreeSnapshotResult snapshot, string targetId)
+	private static TreeNodeResult ResolveTargetId(TreeSnapshotResult snapshot, string targetId, bool useShortIds)
 	{
-		var node = snapshot.Nodes.FirstOrDefault(x => x.TargetId == targetId);
-		if (node is null)
+		var resolution = TargetIdService.Resolve(snapshot.Nodes.Select(x => x.TargetId), targetId, useShortIds);
+		if (resolution.Status == TargetIdResolutionStatus.Ambiguous)
+		{
+			throw new ElementResolutionException(
+				"ambiguous-target",
+				$"TargetId `{targetId}` matched more than one element.",
+				snapshot.Nodes.Where(x => resolution.Matches.Contains(x.TargetId, StringComparer.Ordinal)).ToArray());
+		}
+
+		if (resolution.TargetId is null)
 			throw new ElementResolutionException("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.");
+
+		var node = snapshot.Nodes.First(x => x.TargetId == resolution.TargetId);
 
 		return node;
 	}

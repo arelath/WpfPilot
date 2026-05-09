@@ -119,8 +119,8 @@ public sealed class WaitCommandHandler : CommandHandlerBase
 		command["AsSnapshot"] = true;
 		command["PropNames"] = propertyNames;
 		command["TimeoutMs"] = timeoutMs;
-		var response = session.Send(command, timeoutMs);
-		if (response is not VisualTreeSnapshot snapshot)
+		object? response = session.Send(command, timeoutMs);
+		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");
 
 		return TreeSnapshotService.Shape(snapshot, new TreeSnapshotOptions("flat", -1, int.MaxValue, IncludeHidden: true));

@@ -29,7 +29,7 @@ public sealed class ClickCommandHandler : CommandHandlerBase
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			using var session = SessionFactory.Attach(selector, attach, TargetResolver);
-			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, ClickOptions.Selector);
+			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, ClickOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
 			var isDouble = parseResult.GetValue(ClickOptions.Double);
 			var command = CliAppSession.CreateCommand(isDouble ? nameof(KnownRoutedEventCommand) : nameof(ClickCommand));
 			command["TargetId"] = target.TargetId;

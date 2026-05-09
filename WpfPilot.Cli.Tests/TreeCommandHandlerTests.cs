@@ -49,6 +49,30 @@ public sealed class TreeCommandHandlerTests
 	}
 
 	[Test]
+	public void TreeAcceptsLegacyNodeListResponse()
+	{
+		var definition = CliRootCommand.Create();
+		var session = new FakeSession(CreateLegacyNodes());
+		var output = new StringWriter();
+
+		var exitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --shape flat --props Name"));
+
+		Assert.AreEqual(0, exitCode);
+		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
+		Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+		Assert.AreEqual(3, json.RootElement.GetProperty("data").GetProperty("nodeCount").GetInt32());
+		Assert.AreEqual("root", json.RootElement.GetProperty("data").GetProperty("rootIds")[0].GetString());
+		Assert.AreEqual("save", json.RootElement.GetProperty("data").GetProperty("nodes")[2].GetProperty("targetId").GetString());
+		CollectionAssert.AreEquivalent(new[] { "Name", "IsVisible" }, (IReadOnlyList<string>) session.LastCommand!["PropNames"]);
+	}
+
+	[Test]
 	public void TreeSupportsRootIncludePathDefaultPropsAndNoProps()
 	{
 		var definition = CliRootCommand.Create();
@@ -87,6 +111,28 @@ public sealed class TreeCommandHandlerTests
 		CollectionAssert.AreEquivalent(new[] { "IsVisible" }, (IReadOnlyList<string>) noneSession.LastCommand!["PropNames"]);
 		using var noneJson = JsonDocument.Parse(noneOutput.ToString());
 		Assert.False(noneJson.RootElement.GetProperty("data").GetProperty("nodes")[0].TryGetProperty("properties", out _));
+	}
+
+	[Test]
+	public void TreeRootAcceptsShortGuidTargetIdSuffix()
+	{
+		const string targetId = "11111111-2222-3333-4444-555566667777";
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+
+		var exitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateGuidSnapshot(targetId))),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --root 66667777 --props Name"));
+
+		Assert.AreEqual(0, exitCode);
+		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
+		var data = json.RootElement.GetProperty("data");
+		Assert.AreEqual(new[] { "66667777" }, ToStrings(data.GetProperty("rootIds")));
+		Assert.AreEqual("66667777", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
 	}
 
 	[Test]
@@ -228,6 +274,62 @@ public sealed class TreeCommandHandlerTests
 			nodes,
 			new[] { "Name", "IsVisible" },
 			new Dictionary<string, object?>());
+	}
+
+	private static VisualTreeSnapshot CreateGuidSnapshot(string targetId)
+	{
+		return new VisualTreeSnapshot(
+			new[] { "root" },
+			new[]
+			{
+				new VisualTreeNodeDto("root", "Window", null, new[] { targetId }, new Dictionary<string, object?> { ["Name"] = "Main", ["IsVisible"] = true }),
+				new VisualTreeNodeDto(targetId, "Button", "root", Array.Empty<string>(), new Dictionary<string, object?> { ["Name"] = "SaveButton", ["IsVisible"] = true }),
+			},
+			new[] { "Name", "IsVisible" },
+			new Dictionary<string, object?>());
+	}
+
+	private static IReadOnlyList<Dictionary<string, object?>> CreateLegacyNodes()
+	{
+		return new[]
+		{
+			new Dictionary<string, object?>
+			{
+				["TargetId"] = "root",
+				["TypeName"] = "Window",
+				["ParentId"] = null,
+				["ChildIds"] = new[] { "panel" },
+				["Properties"] = new Dictionary<string, object?>
+				{
+					["Name"] = "Main",
+					["IsVisible"] = true,
+				},
+			},
+			new Dictionary<string, object?>
+			{
+				["TargetId"] = "panel",
+				["TypeName"] = "StackPanel",
+				["ParentId"] = "root",
+				["ChildIds"] = new[] { "save" },
+				["Properties"] = new Dictionary<string, object?>
+				{
+					["Name"] = "Panel",
+					["IsVisible"] = true,
+				},
+			},
+			new Dictionary<string, object?>
+			{
+				["TargetId"] = "save",
+				["TypeName"] = "Button",
+				["ParentId"] = "panel",
+				["ChildIds"] = Array.Empty<string>(),
+				["Properties"] = new Dictionary<string, object?>
+				{
+					["Name"] = "SaveButton",
+					["IsVisible"] = true,
+				},
+			},
+		};
 	}
 
 	private static IReadOnlyList<string> ToStrings(JsonElement array)
