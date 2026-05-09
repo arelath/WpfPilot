@@ -13,7 +13,7 @@ public static class Injector
 		 * `WpfPilot.InjectionDll.(x86|x64).dll` is loaded into the remote process which then injects and executes the AppDriver automation DLL.
 		 * Communication is facilitated by a named pipe which is shared between the remote process and the WpfPilot process.
 		 */
-		var paths = GetDllPaths(process.Architecture, dllRootDirectory);
+		var paths = GetDllPaths(process.Architecture, dllRootDirectory, process.SupportedFrameworkName);
 		var injectorDllName = paths.Item1;
 		var injectorDllPath = paths.Item2;
 		var appDriverPayloadDllPath = paths.Item3;
@@ -29,7 +29,7 @@ public static class Injector
 			appDriverPayloadDllPath,
 			"WpfPilot.AppDriverPayload.AppDriverPayload",
 			"StartAppDriver",
-			BuildPayloadArguments(pipeName, dllRootDirectory, payloadStartupArguments),
+			BuildPayloadArguments(pipeName, Path.GetDirectoryName(appDriverPayloadDllPath) ?? dllRootDirectory, payloadStartupArguments),
 			Path.GetTempFileName(),
 		};
 		var stringForRemoteProcess = string.Join("<|>", parameters);
@@ -118,7 +118,7 @@ public static class Injector
 		return arguments;
 	}
 
-	public static Tuple<string, string, string> GetDllPaths(string architecture, string dllRootDirectory)
+	public static Tuple<string, string, string> GetDllPaths(string architecture, string dllRootDirectory, string? supportedFrameworkName = null)
 	{
 		var injectorDllName = architecture switch
 		{
@@ -127,9 +127,21 @@ public static class Injector
 			_ => throw new NotImplementedException(architecture),
 		};
 		var injectorDllPath = ResolveResourcePath(dllRootDirectory, injectorDllName);
-		var appDriverPayloadDllPath = Path.Combine(dllRootDirectory, "WpfPilot.dll");
+		var appDriverPayloadDllPath = ResolvePayloadPath(dllRootDirectory, supportedFrameworkName);
 
 		return new Tuple<string, string, string>(injectorDllName, injectorDllPath, appDriverPayloadDllPath);
+	}
+
+	private static string ResolvePayloadPath(string dllRootDirectory, string? supportedFrameworkName)
+	{
+		if (!string.IsNullOrWhiteSpace(supportedFrameworkName))
+		{
+			var frameworkPayloadPath = Path.Combine(dllRootDirectory, "payloads", supportedFrameworkName, "WpfPilot.dll");
+			if (File.Exists(frameworkPayloadPath))
+				return frameworkPayloadPath;
+		}
+
+		return Path.Combine(dllRootDirectory, "WpfPilot.dll");
 	}
 
 	private static string ResolveResourcePath(string dllRootDirectory, string fileName)

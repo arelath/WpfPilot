@@ -23,8 +23,11 @@ internal static class CommandValueReader
 
 		if (commandValue is IDictionary dictionary)
 		{
-			foreach (DictionaryEntry entry in dictionary)
+			foreach (object? entryObject in dictionary)
 			{
+				if (!(entryObject is DictionaryEntry entry))
+					continue;
+
 				if (string.Equals(entry.Key?.ToString(), name, StringComparison.Ordinal))
 					return Unwrap(entry.Value);
 			}
@@ -79,7 +82,7 @@ internal static class CommandValueReader
 	{
 		var value = GetValue(commandValue, name);
 		if (value is null)
-			return Array.Empty<string>();
+			return new string[0];
 
 		if (value is string stringValue)
 			return new[] { stringValue };

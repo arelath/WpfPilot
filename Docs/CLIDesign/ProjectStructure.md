@@ -459,7 +459,9 @@ Include any new test dependencies or settings if needed.
 ### `WpfPilot.Cli/WpfPilot.Cli.csproj`
 
 Publishes the CLI as an explicit framework-dependent artifact under
-`artifacts/WpfPilot.Cli/<Configuration>`.
+`artifacts/WpfPilot.Cli/<Configuration>`. The project also builds and copies
+target-framework-specific WpfPilot payload folders for .NET Framework, .NET
+Core 3.1, and modern .NET targets.
 
 ### `build.ps1` And `tools/Build/Build.cs`
 

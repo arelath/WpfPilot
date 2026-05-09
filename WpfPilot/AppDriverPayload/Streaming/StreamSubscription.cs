@@ -51,19 +51,6 @@ internal abstract class StreamSubscription : IDisposable
 
 	private void Run(CancellationToken token)
 	{
-		try
-		{
-			Task.Delay(IntervalMs, token).GetAwaiter().GetResult();
-		}
-		catch (TaskCanceledException)
-		{
-			return;
-		}
-		catch (OperationCanceledException)
-		{
-			return;
-		}
-
 		while (!token.IsCancellationRequested)
 		{
 			try

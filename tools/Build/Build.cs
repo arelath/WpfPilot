@@ -3,6 +3,7 @@
 
 using System;
 using Faithlife.Build;
+using static Faithlife.Build.DotNetRunner;
 
 return BuildRunner.Execute(args, build =>
 {
@@ -21,4 +22,15 @@ return BuildRunner.Execute(args, build =>
 				PushTagOnPublish = x => $"v{x.Version}",
 			},
 		});
+
+	build.Target("publish-cli")
+		.Describe("Publishes WpfPilot.Cli to artifacts/WpfPilot.Cli/<Configuration>.")
+		.Does(() => RunDotNet(new[]
+		{
+			"publish",
+			"WpfPilot.Cli/WpfPilot.Cli.csproj",
+			"--configuration",
+			"Release",
+			"--no-restore",
+		}));
 });

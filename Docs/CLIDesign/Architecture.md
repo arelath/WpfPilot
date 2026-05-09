@@ -63,7 +63,7 @@ Responsibilities:
 - Route parsed commands to command handlers.
 - Map exceptions to CLI error envelopes and exit codes.
 
-Recommended library: `System.CommandLine`, because it gives predictable command
+Implemented parser: `System.CommandLine`, which provides predictable command
 help and typed parsing.
 
 ### `CliRootCommand`
@@ -116,7 +116,8 @@ Responsibilities:
 - Resolve by PID, process name, or main window title.
 - Detect ambiguous process-name/window-title matches.
 - Return process metadata used in every CLI response.
-- Optionally identify likely WPF processes for `processes --wpf-only`.
+- List likely WPF processes by default, with `processes --show-all` available
+  for unfiltered process listings.
 
 Implemented output DTO:
 
@@ -318,23 +319,29 @@ Current behavior:
 - `AppDriverPayload.CommandLoop` creates one `NamedPipeServer`.
 - The server expects a single command loop tied to that connection.
 
-Needed behavior for CLI:
+Implemented reusable CLI behavior:
 
 - CLI derives a deterministic pipe name per target process.
 - Payload keeps the reusable listener open after client disconnects.
 - The listener is idle and cheap until a command arrives.
 - Duplicate injection with the same pipe name reuses the existing listener.
 
-Recommended implementation:
+Implemented pieces:
 
 - Keep existing one-off `NamedPipeServer` path for tests.
-- Add `ReusableNamedPipeServer` or an explicit reusable mode.
-- Add a `ReusablePipeSession` in `AppDriverPayload`.
-- Add a static session registry keyed by pipe name:
+- `ReusableNamedPipeServer` accepts sequential clients for the reusable path.
+- `ReusablePipeSession` tracks listener state, counters, and active streams.
+- `ReusablePipeSessionRegistry` keeps one session per pipe name:
 
 ```csharp
 private static readonly ConcurrentDictionary<string, ReusablePipeSession> Sessions = new();
 ```
+
+The reusable server accepts one active client connection. A second CLI process
+waits in the named-pipe connect path until the listener is available; if that
+wait exceeds the bounded connect window, the CLI reports `pipe-failed`. The
+current implementation does not surface a separate `pipe-busy` result for this
+case.
 
 ### Extend Injection Arguments
 
@@ -525,6 +532,12 @@ WpfPilot.Cli stream visual-tree --pid 1234
   -> StopSendingCommand on Ctrl+C or duration timeout
   -> CLI exits, server listener remains installed and idle
 ```
+
+Current verification proves start envelopes, real message envelopes, final stop
+envelopes, handler-level duration/cancellation stop calls, disconnect cleanup,
+idle status after duration-limited real streams, and serialized writes. Real CLI
+payload assertions cover `visual-tree`, `visual-tree-delta`, `screenshot`, and
+`event-log`.
 
 ### Click Command
 

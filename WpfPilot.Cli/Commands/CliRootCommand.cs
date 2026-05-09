@@ -42,7 +42,7 @@ public static class CliRootCommand
 
 		var processes = CreateCommand("processes", "List candidate target processes without injecting.");
 		processes.Add(processesOptions.Name);
-		processes.Add(processesOptions.WpfOnly);
+		processes.Add(processesOptions.ShowAll);
 		processes.SetAction(parseResult => new ProcessesCommandHandler(commonOptions, processesOptions).Invoke(parseResult));
 
 		root.Add(processes);
@@ -222,7 +222,7 @@ public static class CliRootCommand
 	{
 		return new CliProcessesOptions(
 			CreateOption<string?>("--name", "Filter by process name or window title."),
-			CreateOption<bool>("--wpf-only", "Only show likely WPF processes."));
+			CreateOption<bool>("--show-all", "Show all processes instead of only likely WPF processes."));
 	}
 
 	private static CliTreeOptions CreateTreeOptions()
@@ -528,7 +528,7 @@ public sealed record CliCommonOptions(
 	Option<bool> AllowArbitraryInvoke,
 	Option<string> After);
 
-public sealed record CliProcessesOptions(Option<string?> Name, Option<bool> WpfOnly);
+public sealed record CliProcessesOptions(Option<string?> Name, Option<bool> ShowAll);
 
 public sealed record CliTreeOptions(
 	Option<string> Shape,

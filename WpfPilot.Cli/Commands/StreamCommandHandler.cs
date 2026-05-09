@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
@@ -24,7 +25,8 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 		ICliAppSessionFactory? sessionFactory = null,
 		TextWriter? output = null,
 		TextWriter? error = null,
-		CliResponseFactory? responseFactory = null)
+		CliResponseFactory? responseFactory = null,
+		CancellationToken? cancellationToken = null)
 		: base(commonOptions, output, error, responseFactory)
 	{
 		StreamOptions = streamOptions ?? throw new ArgumentNullException(nameof(streamOptions));
@@ -32,6 +34,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 		StreamKind = streamKind;
 		TargetResolver = targetResolver ?? new TargetResolver();
 		SessionFactory = sessionFactory ?? new CliAppSessionFactory();
+		ExternalCancellationToken = cancellationToken;
 	}
 
 	public override int Invoke(ParseResult parseResult)
@@ -67,12 +70,13 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 			var outputOptions = new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty));
 			Output.Write(ResponseFactory.Success(CommandName, session.Target, stream.InitialResponse), outputOptions);
 
-			using var cancellation = Cancellation.CreateConsoleCancellationScope();
+			using var cancellation = ExternalCancellationToken.HasValue ? null : Cancellation.CreateConsoleCancellationScope();
+			var cancellationToken = ExternalCancellationToken ?? cancellation!.Token;
 			var stopAt = commandOptions.DurationMs > 0 ?
 				DateTimeOffset.UtcNow.AddMilliseconds(commandOptions.DurationMs) :
 				DateTimeOffset.MaxValue;
 
-			while (!cancellation.Token.IsCancellationRequested && DateTimeOffset.UtcNow < stopAt)
+			while (!cancellationToken.IsCancellationRequested && DateTimeOffset.UtcNow < stopAt)
 			{
 				var readTimeout = ComputeReadTimeout(attachOptions.TimeoutMs, stopAt);
 				if (readTimeout <= 0)
@@ -180,6 +184,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 	private string? StreamKind { get; }
 	private TargetResolver TargetResolver { get; }
 	private ICliAppSessionFactory SessionFactory { get; }
+	private CancellationToken? ExternalCancellationToken { get; }
 }
 
 public sealed record StreamCommandOptions(

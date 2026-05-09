@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using NUnit.Framework;
 using WpfPilot.Cli.Commands;
 using WpfPilot.Cli.Connection;
@@ -74,6 +75,62 @@ public sealed class StreamCommandHandlerTests
 		Assert.AreEqual("invalid-arguments", json.RootElement.GetProperty("error").GetProperty("code").GetString());
 	}
 
+	[Test]
+	public void StreamDurationExpirySendsStopWhenReadTimesOut()
+	{
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+		var session = new FakeStreamingSession(
+			new { SubscriptionId = "sub-timeout", StreamKind = "event-log", Status = "started" },
+			timeoutWhenEmpty: true);
+
+		var exitCode = new StreamCommandHandler(
+				definition.Options,
+				definition.StreamOptions,
+				"stream event-log",
+				"event-log",
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: FixedTime())
+			.Invoke(Parse(definition.Root, "stream event-log --pid 123 --duration-ms 100 --interval-ms 50 --timeout-ms 500"));
+
+		Assert.AreEqual(0, exitCode, output.ToString());
+		Assert.AreEqual("sub-timeout", session.StreamConnection.StoppedSubscriptionId);
+		var lines = output.ToString().Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
+		Assert.AreEqual(2, lines.Length);
+		using var stop = JsonDocument.Parse(lines[1]);
+		Assert.AreEqual("stopped", stop.RootElement.GetProperty("data").GetProperty("status").GetString());
+	}
+
+	[Test]
+	public void StreamCancellationSendsStopBeforeExit()
+	{
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+		using var cancellation = new CancellationTokenSource();
+		cancellation.Cancel();
+		var session = new FakeStreamingSession(
+			new { SubscriptionId = "sub-cancel", StreamKind = "event-log", Status = "started" });
+
+		var exitCode = new StreamCommandHandler(
+				definition.Options,
+				definition.StreamOptions,
+				"stream event-log",
+				"event-log",
+				sessionFactory: FakeSessionFactory.Returning(session),
+				output: output,
+				responseFactory: FixedTime(),
+				cancellationToken: cancellation.Token)
+			.Invoke(Parse(definition.Root, "stream event-log --pid 123 --duration-ms 0 --interval-ms 50"));
+
+		Assert.AreEqual(0, exitCode, output.ToString());
+		Assert.AreEqual("sub-cancel", session.StreamConnection.StoppedSubscriptionId);
+		var lines = output.ToString().Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
+		Assert.AreEqual(2, lines.Length);
+		using var stop = JsonDocument.Parse(lines[1]);
+		Assert.AreEqual("stopped", stop.RootElement.GetProperty("data").GetProperty("status").GetString());
+	}
+
 	private static ParseResult Parse(RootCommand root, string commandLine)
 	{
 		var result = root.Parse(commandLine, new ParserConfiguration());
@@ -109,8 +166,13 @@ public sealed class StreamCommandHandlerTests
 	private sealed class FakeStreamingSession : ICliStreamingAppSession
 	{
 		public FakeStreamingSession(object initialResponse, params object[] messages)
+			: this(initialResponse, timeoutWhenEmpty: false, messages)
 		{
-			StreamConnection = new FakeStreamConnection(initialResponse, messages);
+		}
+
+		public FakeStreamingSession(object initialResponse, bool timeoutWhenEmpty, params object[] messages)
+		{
+			StreamConnection = new FakeStreamConnection(initialResponse, messages, timeoutWhenEmpty);
 		}
 
 		public void Dispose()
@@ -138,10 +200,11 @@ public sealed class StreamCommandHandlerTests
 
 	private sealed class FakeStreamConnection : ICliStreamConnection
 	{
-		public FakeStreamConnection(object initialResponse, IReadOnlyList<object> messages)
+		public FakeStreamConnection(object initialResponse, IReadOnlyList<object> messages, bool timeoutWhenEmpty)
 		{
 			InitialResponse = initialResponse;
 			Messages = new Queue<object>(messages);
+			TimeoutWhenEmpty = timeoutWhenEmpty;
 		}
 
 		public void Dispose()
@@ -150,7 +213,13 @@ public sealed class StreamCommandHandlerTests
 
 		public dynamic? ReadNext(int timeoutMs)
 		{
-			return Messages.Count == 0 ? null : Messages.Dequeue();
+			if (Messages.Count != 0)
+				return Messages.Dequeue();
+
+			if (TimeoutWhenEmpty)
+				throw new TimeoutException("The operation has timed out.");
+
+			return null;
 		}
 
 		public dynamic? Stop(string subscriptionId, int timeoutMs)
@@ -163,5 +232,6 @@ public sealed class StreamCommandHandlerTests
 		public string? StoppedSubscriptionId { get; private set; }
 
 		private Queue<object> Messages { get; }
+		private bool TimeoutWhenEmpty { get; }
 	}
 }

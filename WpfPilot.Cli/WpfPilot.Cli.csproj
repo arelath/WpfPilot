@@ -16,4 +16,34 @@
     <ProjectReference Include="..\WpfPilot\WpfPilot.csproj" />
   </ItemGroup>
 
+  <Target Name="BuildWpfPilotCliPayloads">
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net452" />
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=netcoreapp3.1" />
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net5.0-windows" />
+  </Target>
+
+  <Target Name="CopyWpfPilotCliPayloads" AfterTargets="Build" DependsOnTargets="BuildWpfPilotCliPayloads">
+    <ItemGroup>
+      <_WpfPilotPayloadNetFramework Include="..\WpfPilot\bin\$(Configuration)\net452\*.*" />
+      <_WpfPilotPayloadNetCoreApp Include="..\WpfPilot\bin\$(Configuration)\netcoreapp3.1\*.*" />
+      <_WpfPilotPayloadDotNet Include="..\WpfPilot\bin\$(Configuration)\net5.0-windows\*.*" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_WpfPilotPayloadNetFramework)" DestinationFolder="$(OutDir)payloads\netframework\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WpfPilotPayloadNetCoreApp)" DestinationFolder="$(OutDir)payloads\netcoreapp\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WpfPilotPayloadDotNet)" DestinationFolder="$(OutDir)payloads\dotnet\" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyWpfPilotCliPayloadsToPublish" AfterTargets="Publish" DependsOnTargets="BuildWpfPilotCliPayloads">
+    <ItemGroup>
+      <_WpfPilotPublishPayloadNetFramework Include="..\WpfPilot\bin\$(Configuration)\net452\*.*" />
+      <_WpfPilotPublishPayloadNetCoreApp Include="..\WpfPilot\bin\$(Configuration)\netcoreapp3.1\*.*" />
+      <_WpfPilotPublishPayloadDotNet Include="..\WpfPilot\bin\$(Configuration)\net5.0-windows\*.*" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_WpfPilotPublishPayloadNetFramework)" DestinationFolder="$(PublishDir)payloads\netframework\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WpfPilotPublishPayloadNetCoreApp)" DestinationFolder="$(PublishDir)payloads\netcoreapp\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WpfPilotPublishPayloadDotNet)" DestinationFolder="$(PublishDir)payloads\dotnet\" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

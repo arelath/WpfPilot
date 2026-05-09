@@ -159,8 +159,11 @@ internal sealed class NamedPipeClient : IDisposable
 
 		if (value is IDictionary nonGenericDictionary)
 		{
-			foreach (DictionaryEntry entry in nonGenericDictionary)
+			foreach (object? entryObject in nonGenericDictionary)
 			{
+				if (!(entryObject is DictionaryEntry entry))
+					continue;
+
 				if (string.Equals(entry.Key?.ToString(), name, StringComparison.Ordinal))
 				{
 					result = entry.Value;

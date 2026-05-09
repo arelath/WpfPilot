@@ -32,6 +32,35 @@ public sealed class InjectorArgumentTests
 	}
 
 	[Test]
+	public void NativeLauncherPrefersFrameworkSpecificPayloadWhenPresent()
+	{
+		var payloadRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"wpfpilot-payload-test-{System.Guid.NewGuid():N}");
+		var frameworkPayloadRoot = System.IO.Path.Combine(payloadRoot, "payloads", "netframework");
+		System.IO.Directory.CreateDirectory(frameworkPayloadRoot);
+		var payloadPath = System.IO.Path.Combine(frameworkPayloadRoot, "WpfPilot.dll");
+		try
+		{
+			System.IO.File.WriteAllText(payloadPath, string.Empty);
+
+			var resolved = NativeLauncherInjector.GetDllPaths("x86", payloadRoot, "netframework");
+
+			Assert.AreEqual(payloadPath, resolved.Item3);
+		}
+		finally
+		{
+			System.IO.Directory.Delete(payloadRoot, recursive: true);
+		}
+	}
+
+	[Test]
+	public void NativeLauncherFallsBackToRootPayloadWhenFrameworkSpecificPayloadIsMissing()
+	{
+		var resolved = NativeLauncherInjector.GetDllPaths("x86", "root", "netframework");
+
+		Assert.AreEqual(System.IO.Path.Combine("root", "WpfPilot.dll"), resolved.Item3);
+	}
+
+	[Test]
 	public void ManagedInjectorPrefersContentFileLauncherWhenPresent()
 	{
 		var resolved = ManagedInjector.ResolveInjectorExe("x86", TestContext.CurrentContext.TestDirectory);

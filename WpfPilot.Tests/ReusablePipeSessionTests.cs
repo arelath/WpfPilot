@@ -2,7 +2,9 @@ namespace WpfPilot.Tests;
 
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload;
 using WpfPilot.Interop;
@@ -83,6 +85,28 @@ public sealed class ReusablePipeSessionTests : AppTestBase
 		ReusablePipeSessionRegistry.GetOrStart("pipe-name", _ => { });
 		ReusablePipeSessionRegistry.GetOrStart("pipe-name", _ => { });
 
+		Assert.AreEqual(1, ReusablePipeSessionRegistry.Count);
+	}
+
+	[Test]
+	public void RegistryStartsOnlyOneSessionForConcurrentDuplicateRequests()
+	{
+		var started = 0;
+		using var startedEvent = new ManualResetEventSlim();
+
+		var tasks = Enumerable.Range(0, 20)
+			.Select(_ => Task.Run(() => ReusablePipeSessionRegistry.GetOrStart("pipe-name", _ =>
+			{
+				Interlocked.Increment(ref started);
+				startedEvent.Set();
+			})))
+			.ToArray();
+
+		Task.WaitAll(tasks);
+
+		Assert.True(startedEvent.Wait(5_000));
+		Assert.AreEqual(1, tasks.Select(x => x.Result).Distinct().Count());
+		Assert.AreEqual(1, started);
 		Assert.AreEqual(1, ReusablePipeSessionRegistry.Count);
 	}
 

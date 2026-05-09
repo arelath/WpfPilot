@@ -47,7 +47,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		var resolver = targetResolver ?? new TargetResolver();
 		var target = resolver.Resolve(selector);
 		var pipeName = CliPipeName.ForProcess(target.Pid, options.PipeId);
-		var process = Process.GetProcessById(target.Pid);
+		var process = GetProcessForTarget(target);
 		var wpfProcess = new WpfProcess(process);
 		var dllRootDirectory = Path.GetDirectoryName(typeof(AppDriver).Assembly.Location);
 		var connectTimeoutMs = Math.Max(1, Math.Min(options.TimeoutMs, 500));
@@ -171,6 +171,18 @@ public sealed class CliAppSession : ICliStreamingAppSession
 	private string DllRootDirectory { get; }
 	private int ConnectTimeoutMs { get; }
 	private bool Disposed { get; set; }
+
+	private static Process GetProcessForTarget(TargetInfo target)
+	{
+		try
+		{
+			return Process.GetProcessById(target.Pid);
+		}
+		catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+		{
+			throw new CliAppSessionException("target-exited", $"Target process {target.Pid} exited before the CLI could attach.");
+		}
+	}
 
 	private NamedPipeClient CreateChannel()
 	{
@@ -320,9 +332,9 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		public void Dispose()
 		{
 			Incoming.CompleteAdding();
-			Writer.Dispose();
-			Reader.Dispose();
-			Pipe.Dispose();
+			DisposeIgnoringPipeClosure(Writer);
+			DisposeIgnoringPipeClosure(Reader);
+			DisposeIgnoringPipeClosure(Pipe);
 			ReaderThread.Join(100);
 		}
 
@@ -435,6 +447,23 @@ public sealed class CliAppSession : ICliStreamingAppSession
 				["Kind"] = kind,
 				["SubscriptionId"] = subscriptionId,
 			};
+		}
+
+		private static void DisposeIgnoringPipeClosure(IDisposable disposable)
+		{
+			try
+			{
+				disposable.Dispose();
+			}
+			catch (IOException)
+			{
+			}
+			catch (ObjectDisposedException)
+			{
+			}
+			catch (InvalidOperationException)
+			{
+			}
 		}
 
 		private NamedPipeClientStream Pipe { get; }

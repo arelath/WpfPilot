@@ -46,7 +46,8 @@ Tasks:
     `Targeting/TargetResolver.cs`, and
     `Commands/ProcessesCommandHandler.cs`.
   - Tests: add `TargetResolverTests.cs` for PID/name/window-title resolution,
-    missing targets, ambiguous matches, `--wpf-only` filtering, and target
+    missing targets, ambiguous matches, default WPF-only process listing,
+    `--show-all` process listing, and target
     metadata shape.
 
 - [x] Add stable CLI response and error contracts.
@@ -370,7 +371,7 @@ Tasks:
     ordering, no orphan background tasks, and no idle visual tree/screenshot
     work after cancellation.
 
-- [x] Implement CLI `stream` command behavior.
+- [x] Implement CLI `stream` command start, cancellation, and cleanup behavior.
   - Do: send `StartSendingCommand`, print the initial success envelope, read
     stream envelopes until Ctrl+C or `--duration-ms`, then send
     `StopSendingCommand` when possible. Support `visual-tree`,
@@ -379,9 +380,20 @@ Tasks:
     `Protocol/StreamEnvelope.cs`, `Protocol/StartSendingRequest.cs`,
     `Protocol/StopSendingRequest.cs`, and `Utilities/Cancellation.cs`; extend
     `NamedPipeClient` or `CliAppSession` with streaming reads.
-  - Tests: CLI integration tests for duration stop, Ctrl+C-style cancellation,
-    stream message shape, screenshot stream metadata, and fallback full snapshots
-    for initial `visual-tree-delta`.
+  - Tests: CLI tests for duration stop and Ctrl+C-style cancellation, target-side
+    tests for disconnect cleanup and serialized writes, and real CLI tests for
+    stream start envelopes and idle cleanup after short duration runs.
+
+- [x] Complete real CLI stream payload verification.
+  - Do: prove real `visual-tree`, `visual-tree-delta`, `screenshot`, and
+    `event-log` streams emit the documented message envelopes and final stop
+    envelopes, including screenshot byte metadata and initial full-snapshot
+    fallback for `visual-tree-delta`.
+  - Files: `RealCliEndToEndTests.cs`, `ReusableNamedPipeServer.cs`,
+    `StreamSubscription.cs`, and `CliAppSession.cs`.
+  - Tests: real CLI assertions for stream message shape, stop envelope shape,
+    screenshot stream metadata, event-log heartbeat payload shape, and pipe
+    status after duration-limited real streams.
 
 ## Milestone 9: Reliability, Packaging, And Documentation
 
@@ -435,7 +447,8 @@ Tasks:
   - Files: update verification notes in docs or release notes as appropriate.
   - Tests: record exact commands and any skipped target frameworks/runtimes.
 
-At the end of this milestone, all planned CLI functionality should be complete:
-reusable pipe attach, read-only inspection, explicit actions, client-controlled
-streaming, stable JSON output, documented exit codes, and preservation of the
-existing WpfPilot test API behavior.
+At the end of this milestone, the verified functionality is reusable pipe
+attach, read-only inspection, explicit actions, stable JSON output, documented
+exit codes, packaging, and preservation of the existing WpfPilot test API
+behavior. Remaining follow-up work is limited to cancellation/status edge cases
+and target-exit attach coverage tracked in `FollowupTasks.md`.

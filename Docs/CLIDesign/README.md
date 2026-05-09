@@ -7,6 +7,9 @@ application continues running after the CLI exits.
 
 Working name: `WpfPilot.Cli.exe`
 
+Running the CLI with no arguments displays the root help, the same as
+`--help`.
+
 See [Architecture](Architecture.md) for the implemented CLI classes and WpfPilot
 changes. See [Milestones](Milestones.md) for the completion checklist.
 
@@ -72,12 +75,14 @@ stable pipe. When a CLI process disconnects, the payload should return to
 waiting for the next connection on the same pipe instead of exiting the command
 loop.
 
-Recommended behavior:
+Implemented behavior:
 
 - One active client at a time per target process.
 - Sequential CLI runs reuse the same target-side listener.
-- If a second CLI process connects while one command is running, it should either
-  wait for the pipe or receive a `pipe-busy` style error.
+- If a second CLI process connects while one command is running, the named-pipe
+  client waits for the reusable listener to accept another connection. If that
+  wait exceeds the bounded connect window, the CLI reports `pipe-failed`; the
+  current implementation does not emit `pipe-busy` for this path.
 - Once installed, the listener stays open until the target process exits.
 - The listener must be cheap while idle: waiting for a pipe connection or waiting
   for the next command should not rebuild the visual tree, take screenshots, or
@@ -141,7 +146,7 @@ Suggested start response:
 {
     SubscriptionId = "sub-1",
     StreamKind = "visual-tree",
-    Started = true
+    Status = "started"
 }
 ```
 
@@ -172,7 +177,7 @@ Suggested stop response:
 ```csharp
 {
     SubscriptionId = "sub-1",
-    Stopped = true
+    Status = "stopped"
 }
 ```
 
@@ -226,12 +231,17 @@ still be reported by the host runtime.
 framework-dependent artifact:
 
 ```powershell
+.\build.ps1 publish-cli
+
+# Equivalent direct publish:
 dotnet publish .\WpfPilot.Cli\WpfPilot.Cli.csproj --configuration Release --output .\artifacts\WpfPilot.Cli\Release\
 ```
 
 The published folder contains `WpfPilot.Cli.exe`, runtime configuration,
-dependencies, and WpfPilot injector resources. The library NuGet package remains
-focused on `WpfPilot`; the CLI artifact is produced separately.
+dependencies, WpfPilot injector resources, and target-framework-specific
+`WpfPilot` payload folders for .NET Framework, .NET Core 3.1, and modern .NET.
+The library NuGet package remains focused on `WpfPilot`; the CLI artifact is
+produced separately.
 
 ## JSON Envelope
 
@@ -311,13 +321,16 @@ Recommended error codes:
 
 ### `processes`
 
-Lists candidate WPF processes. This command does not inject into anything.
+Lists likely WPF processes by default. This command does not inject into
+anything.
 
 Usage:
 
 ```powershell
-WpfPilot.Cli.exe processes [--name <text>] [--wpf-only] [--pretty]
+WpfPilot.Cli.exe processes [--name <text>] [--show-all] [--pretty]
 ```
+
+Use `--show-all` to include processes that are not likely WPF targets.
 
 Expected response:
 
@@ -443,7 +456,7 @@ visual-tree|visual-tree-delta|screenshot|event-log
 --image-format png|jpg|jpeg|bmp|gif
 ```
 
-Expected first response:
+Implemented first response:
 
 ```json
 {
@@ -460,14 +473,13 @@ Expected first response:
   "data": {
     "subscriptionId": "sub-1",
     "streamKind": "visual-tree",
-    "intervalMs": 1000,
-    "started": true
+    "status": "started"
   },
   "diagnostics": []
 }
 ```
 
-Expected stream message:
+Implemented stream message envelope:
 
 ```json
 {
@@ -479,21 +491,28 @@ Expected stream message:
     "processName": "WpfPilot.ExampleApp"
   },
   "data": {
-    "subscriptionId": "sub-1",
-    "sequence": 1,
-    "payloadKind": "visual-tree",
-    "payload": {
-      "nodeCount": 42,
-      "nodes": []
+    "streamKind": "visual-tree",
+    "message": {
+      "subscriptionId": "sub-1",
+      "kind": "visual-tree",
+      "sequence": 1,
+      "timestampUtc": "2026-05-08T18:20:01.0000000Z",
+      "data": {
+        "isDelta": false,
+        "snapshot": {}
+      }
     }
   },
   "diagnostics": []
 }
 ```
 
-When the CLI receives Ctrl+C or reaches `--duration-ms`, it should send
-`StopSendingCommand` before exiting. If the process is terminated abruptly, the
-server should detect client disconnect and cancel the subscription.
+When the CLI receives Ctrl+C or reaches `--duration-ms`, the handler attempts to
+send `StopSendingCommand` before exiting when the pipe is still connected. If
+the process is terminated abruptly, the server detects client disconnect and
+cancels the subscription. Real CLI tests verify start, message, and stop
+envelopes for all stream kinds, plus idle cleanup after duration-limited
+streams.
 
 ### `tree`
 
@@ -1663,7 +1682,7 @@ high-level element API.
 1. Find the target:
 
    ```powershell
-   WpfPilot.Cli.exe processes --wpf-only --pretty
+   WpfPilot.Cli.exe processes --pretty
    ```
 
 2. Check that the reusable payload pipe is available. This injects only if the

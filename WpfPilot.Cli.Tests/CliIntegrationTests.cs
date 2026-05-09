@@ -27,7 +27,7 @@ public sealed class CliIntegrationTests
 		var sessionFactory = new WorkflowSessionFactory(session);
 		var commandLines = new[]
 		{
-			"processes --name WpfPilot.ExampleApp --wpf-only --pipe-id workflow",
+			"processes --name WpfPilot.ExampleApp --pipe-id workflow",
 			"ping --pid 123 --pipe-id workflow",
 			"tree --pid 123 --pipe-id workflow --props Name,Content,IsVisible",
 			"find --pid 123 --pipe-id workflow --name HelloWorldButton",

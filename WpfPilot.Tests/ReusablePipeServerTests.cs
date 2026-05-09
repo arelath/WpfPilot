@@ -1,8 +1,10 @@
 namespace WpfPilot.Tests;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using WpfPilot.Interop;
@@ -125,6 +127,50 @@ public sealed class ReusablePipeServerTests
 		Assert.AreEqual(1, server.ReceivedCommandCount);
 	}
 
+	[Test]
+	public async Task SerializesCommandResponsesAndStreamMessagesOnTheSameConnection()
+	{
+		var pipeName = CreatePipeName();
+		using var server = new ReusableNamedPipeServer(pipeName);
+		using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+
+		var commandTask = Task.Run(() => server.WaitForNextCommand());
+		await Task.Run(() => client.Connect(5_000));
+		var writer = new StreamWriter(client);
+		await writer.WriteAsync(MessagePacker.Pack(new { Kind = "StartSendingCommand" }));
+		await writer.WriteAsync('\n');
+		await writer.FlushAsync();
+
+		var command = await commandTask;
+		Assert.IsNotNull(command);
+		Assert.IsNotNull(command!.Value.TrySend);
+		Assert.IsNotNull(command.Value.HoldConnectionOpen);
+		command.Value.HoldConnectionOpen!();
+
+		var reader = new StreamReader(client);
+		var readTask = Task.Run(async () =>
+		{
+			var values = new List<string>();
+			for (var i = 0; i < 26; i++)
+				values.Add(await ReadLineWithTimeout(reader));
+
+			return values;
+		});
+		var streamWrites = Enumerable.Range(0, 25)
+			.Select(i => Task.Run(() => command.Value.TrySend!(new { Kind = "event-log", Index = i })))
+			.ToArray();
+		var responseWrite = Task.Run(() => command.Value.Respond(new { Status = "started" }));
+		await Task.WhenAll(streamWrites.Cast<Task>().Concat(new[] { responseWrite }));
+
+		Assert.That(streamWrites.Select(x => x.Result), Is.All.True);
+
+		var lines = await readTask;
+
+		var decoded = lines.Select(MessagePacker.Unpack).ToArray();
+		Assert.AreEqual(1, decoded.Count(x => HasValue(x, "Status", "started")));
+		Assert.AreEqual(25, decoded.Count(x => HasValue(x, "Kind", "event-log")));
+	}
+
 	private static async Task<dynamic> SendCommandAsync(string pipeName, object command)
 	{
 		using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
@@ -138,6 +184,37 @@ public sealed class ReusablePipeServerTests
 		var reader = new StreamReader(client);
 		var rawResponse = await reader.ReadLineAsync();
 		return MessagePacker.Unpack(rawResponse!);
+	}
+
+	private static async Task<string> ReadLineWithTimeout(StreamReader reader)
+	{
+		var readTask = reader.ReadLineAsync();
+		var completedTask = await Task.WhenAny(readTask, Task.Delay(5_000));
+		if (completedTask != readTask)
+			Assert.Fail("Timed out reading a packed pipe response.");
+
+		var line = await readTask;
+		Assert.IsNotNull(line);
+		return line!;
+	}
+
+	private static bool HasValue(dynamic value, string propertyName, string expected)
+	{
+		try
+		{
+			if (value is Newtonsoft.Json.Linq.JObject jObject &&
+				jObject.TryGetValue(propertyName, StringComparison.Ordinal, out var token))
+			{
+				return string.Equals(token?.ToString(), expected, StringComparison.Ordinal);
+			}
+
+			var actual = WpfPilot.Utility.WpfUtility.PropInfo.GetPropertyValue(value, propertyName)?.ToString();
+			return string.Equals(actual, expected, StringComparison.Ordinal);
+		}
+		catch
+		{
+			return false;
+		}
 	}
 
 	private static string CreatePipeName()

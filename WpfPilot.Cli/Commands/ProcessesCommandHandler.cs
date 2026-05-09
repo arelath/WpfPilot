@@ -26,7 +26,7 @@ public sealed class ProcessesCommandHandler : ICommandHandler
 	public int Invoke(ParseResult parseResult)
 	{
 		var nameFilter = parseResult.GetValue(Options.Name);
-		var wpfOnly = parseResult.GetValue(Options.WpfOnly);
+		var wpfOnly = !parseResult.GetValue(Options.ShowAll);
 		var processes = TargetResolver.ListProcesses(nameFilter, wpfOnly);
 		var response = new
 		{

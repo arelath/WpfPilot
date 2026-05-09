@@ -6,7 +6,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Cli.Connection;
+using WpfPilot.Interop;
 
 [TestFixture]
 [NonParallelizable]
@@ -42,7 +46,7 @@ public sealed class RealCliEndToEndTests
 	[Test]
 	public void HappyPathWorkflowAgainstExampleApp()
 	{
-		using (var processes = AssertSingleJson(RunCliWithoutTarget("processes", "--name", "WpfPilot.ExampleApp", "--wpf-only")))
+		using (var processes = AssertSingleJson(RunCliWithoutTarget("processes", "--name", "WpfPilot.ExampleApp")))
 		{
 			var matches = processes.RootElement.GetProperty("data").GetProperty("processes").EnumerateArray();
 			Assert.True(matches.Any(x => x.GetProperty("pid").GetInt32() == App!.Id));
@@ -193,27 +197,48 @@ public sealed class RealCliEndToEndTests
 	}
 
 	[Test]
-	public void StreamStartEnvelopesAgainstExampleApp()
+	public void StreamEnvelopesAgainstExampleApp()
 	{
 		PrimePipe();
 
 		foreach (var streamKind in new[] { "visual-tree", "visual-tree-delta", "screenshot", "event-log" })
 		{
-			var result = RunCliNoInject("stream", streamKind, "--duration-ms", "150", "--interval-ms", "50");
+			var result = RunCliNoInject("stream", streamKind, "--duration-ms", "900", "--interval-ms", "150");
 			Assert.AreEqual(0, result.ExitCode, result.ToString());
 			var lines = result.StdoutLines;
-			Assert.GreaterOrEqual(lines.Count, 1, result.ToString());
+			Assert.GreaterOrEqual(lines.Count, 3, result.ToString());
 
 			using var started = JsonDocument.Parse(lines[0]);
 			Assert.True(started.RootElement.GetProperty("ok").GetBoolean(), result.ToString());
 			Assert.AreEqual($"stream {streamKind}", started.RootElement.GetProperty("command").GetString());
 			var data = started.RootElement.GetProperty("data");
-			Assert.IsNotEmpty(data.GetProperty("subscriptionId").GetString());
+			var subscriptionId = data.GetProperty("subscriptionId").GetString();
+			Assert.IsNotEmpty(subscriptionId);
 			Assert.AreEqual(streamKind, data.GetProperty("streamKind").GetString());
 			Assert.AreEqual("started", data.GetProperty("status").GetString());
 
+			using var message = JsonDocument.Parse(FindFirstStreamMessageLine(lines, result));
+			AssertStreamMessage(streamKind, subscriptionId!, message.RootElement);
+
+			using var stopped = JsonDocument.Parse(lines[^1]);
+			Assert.True(stopped.RootElement.GetProperty("ok").GetBoolean(), result.ToString());
+			Assert.AreEqual(subscriptionId, stopped.RootElement.GetProperty("data").GetProperty("subscriptionId").GetString());
+			Assert.AreEqual("stopped", stopped.RootElement.GetProperty("data").GetProperty("status").GetString());
+
 			AssertPipeEventuallyIdle();
 		}
+	}
+
+	[Test]
+	public void StreamClientDisconnectLeavesPipeIdleAgainstExampleApp()
+	{
+		PrimePipe();
+
+		var canceled = RunCliAndKillAfter(750, "stream", "event-log", "--duration-ms", "0", "--interval-ms", "100");
+
+		Assert.AreNotEqual(0, canceled.ExitCode, canceled.ToString());
+		AssertPipeEventuallyIdle();
+		AssertTargetSurvived();
 	}
 
 	[Test]
@@ -291,6 +316,83 @@ public sealed class RealCliEndToEndTests
 		finally
 		{
 			StopProcess(secondApp);
+		}
+	}
+
+	[Test]
+	public void RealCliStreamCommandTimeoutReturnsStableJson()
+	{
+		var pipeId = $"timeout-{Environment.ProcessId}-{Guid.NewGuid():N}";
+		var pipeName = CliPipeName.ForProcess(Environment.ProcessId, pipeId);
+		using var server = new ReusableNamedPipeServer(pipeName);
+		var serverTask = Task.Run(() => ServeHelloAndSilentStream(server, pipeName));
+
+		var result = RunCliCore(
+			includeTarget: false,
+			noInject: false,
+			new[]
+			{
+				"stream",
+				"event-log",
+				"--pid",
+				Environment.ProcessId.ToString(),
+				"--pipe-id",
+				pipeId,
+				"--timeout-ms",
+				"50",
+				"--interval-ms",
+				"50",
+				"--no-inject",
+			});
+
+		Assert.AreEqual(6, result.ExitCode, result.ToString());
+		Assert.GreaterOrEqual(result.StdoutLines.Count, 2, result.ToString());
+		foreach (var line in result.StdoutLines)
+		{
+			using var json = JsonDocument.Parse(line);
+			Assert.True(json.RootElement.TryGetProperty("ok", out _), line);
+		}
+
+		using var last = JsonDocument.Parse(result.StdoutLines.Last());
+		Assert.False(last.RootElement.GetProperty("ok").GetBoolean(), result.ToString());
+		Assert.AreEqual("command-timeout", last.RootElement.GetProperty("error").GetProperty("code").GetString());
+		Assert.True(serverTask.Wait(5_000), "Fake stream server did not observe the CLI disconnect.");
+		serverTask.GetAwaiter().GetResult();
+	}
+
+	[Test]
+	public void RealCliReportsTargetExitedWhenProcessDiesBetweenAttachAndCommand()
+	{
+		var targetProcess = StartSleepProcess();
+		try
+		{
+			var pipeId = $"target-exited-{targetProcess.Id}-{Guid.NewGuid():N}";
+			var pipeName = CliPipeName.ForProcess(targetProcess.Id, pipeId);
+			using var server = new ReusableNamedPipeServer(pipeName);
+			var serverTask = Task.Run(() => ServeHelloKillTargetAndExpectDisconnect(server, pipeName, targetProcess));
+
+			var result = RunCliCore(
+				includeTarget: false,
+				noInject: false,
+				new[]
+				{
+					"ping",
+					"--pid",
+					targetProcess.Id.ToString(),
+					"--pipe-id",
+					pipeId,
+					"--timeout-ms",
+					"1000",
+					"--no-inject",
+				});
+
+			AssertError(result, "target-exited", 7);
+			Assert.True(serverTask.Wait(5_000), "Fake pipe server did not observe the CLI disconnect.");
+			serverTask.GetAwaiter().GetResult();
+		}
+		finally
+		{
+			StopProcess(targetProcess);
 		}
 	}
 
@@ -411,6 +513,56 @@ public sealed class RealCliEndToEndTests
 		Assert.True(data.GetProperty("matched").GetBoolean());
 		Assert.GreaterOrEqual(data.GetProperty("matchCount").GetInt32(), 1);
 		Assert.GreaterOrEqual(data.GetProperty("matches").GetArrayLength(), 1);
+	}
+
+	private static string FindFirstStreamMessageLine(IReadOnlyList<string> lines, CliRunResult result)
+	{
+		foreach (var line in lines.Skip(1))
+		{
+			using var json = JsonDocument.Parse(line);
+			if (json.RootElement.GetProperty("data").TryGetProperty("message", out _))
+				return line;
+		}
+
+		Assert.Fail($"No stream message envelope was written.{Environment.NewLine}{result}");
+		return string.Empty;
+	}
+
+	private static void AssertStreamMessage(string streamKind, string subscriptionId, JsonElement root)
+	{
+		Assert.True(root.GetProperty("ok").GetBoolean());
+		Assert.AreEqual($"stream {streamKind}", root.GetProperty("command").GetString());
+
+		var data = root.GetProperty("data");
+		Assert.AreEqual(streamKind, data.GetProperty("streamKind").GetString());
+		var message = data.GetProperty("message");
+		Assert.AreEqual(subscriptionId, message.GetProperty("subscriptionId").GetString());
+		Assert.AreEqual(streamKind, message.GetProperty("kind").GetString());
+		Assert.GreaterOrEqual(message.GetProperty("sequence").GetInt64(), 1);
+		Assert.True(message.TryGetProperty("timestampUtc", out _));
+
+		var payload = message.GetProperty("data");
+		switch (streamKind)
+		{
+			case "visual-tree":
+			case "visual-tree-delta":
+				Assert.False(payload.GetProperty("isDelta").GetBoolean());
+				Assert.Greater(payload.GetProperty("snapshot").GetProperty("nodes").GetArrayLength(), 0);
+				Assert.Greater(payload.GetProperty("snapshot").GetProperty("rootIds").GetArrayLength(), 0);
+				break;
+			case "screenshot":
+				Assert.AreEqual("png", payload.GetProperty("format").GetString());
+				Assert.Greater(payload.GetProperty("byteCount").GetInt32(), 0);
+				Assert.IsNotEmpty(payload.GetProperty("base64Screenshot").GetString());
+				break;
+			case "event-log":
+				Assert.AreEqual("heartbeat", payload.GetProperty("eventKind").GetString());
+				Assert.True(payload.TryGetProperty("timestampUtc", out _));
+				break;
+			default:
+				Assert.Fail($"Unhandled stream kind: {streamKind}");
+				break;
+		}
 	}
 
 	private static JsonDocument AssertSingleJson(CliRunResult result)
@@ -633,11 +785,71 @@ public sealed class RealCliEndToEndTests
 		Assert.Fail("Timed out waiting for the ExampleApp main window.");
 	}
 
-	private static void StopProcess(Process? process)
+	private static void ServeHelloAndSilentStream(ReusableNamedPipeServer server, string pipeName)
 	{
-		if (process is null)
-			return;
+		RespondHello(server, pipeName);
 
+		var start = server.WaitForNextCommand();
+		Assert.IsNotNull(start);
+		Assert.AreEqual(nameof(StartSendingCommand), GetKind(start!.Value.Value));
+		start.Value.HoldConnectionOpen!();
+		start.Value.Respond(new Dictionary<string, object>
+		{
+			["SubscriptionId"] = "sub-timeout",
+			["StreamKind"] = "event-log",
+			["Status"] = "started",
+		});
+
+		var disconnected = server.WaitForNextCommand();
+		Assert.IsNull(disconnected);
+	}
+
+	private static void ServeHelloKillTargetAndExpectDisconnect(ReusableNamedPipeServer server, string pipeName, Process targetProcess)
+	{
+		RespondHello(server, pipeName);
+		KillProcess(targetProcess);
+
+		var command = server.WaitForNextCommand();
+		Assert.IsNull(command);
+	}
+
+	private static void RespondHello(ReusableNamedPipeServer server, string pipeName)
+	{
+		var hello = server.WaitForNextCommand();
+		Assert.IsNotNull(hello);
+		Assert.AreEqual(nameof(HelloCommand), GetKind(hello!.Value.Value));
+		hello.Value.Respond(new Dictionary<string, object>
+		{
+			["ProtocolVersion"] = HelloCommand.ProtocolVersion,
+			["PayloadVersion"] = "test",
+			["PipeName"] = pipeName,
+			["IsReusable"] = true,
+		});
+	}
+
+	private static string GetKind(dynamic value)
+	{
+		return value is IDictionary<string, object> dictionary ? dictionary["Kind"].ToString()! : value.Kind.ToString();
+	}
+
+	private static Process StartSleepProcess()
+	{
+		var processStartInfo = new ProcessStartInfo("powershell.exe")
+		{
+			CreateNoWindow = true,
+			UseShellExecute = false,
+		};
+		processStartInfo.ArgumentList.Add("-NoProfile");
+		processStartInfo.ArgumentList.Add("-Command");
+		processStartInfo.ArgumentList.Add("Start-Sleep -Seconds 30");
+
+		var process = Process.Start(processStartInfo);
+		Assert.IsNotNull(process);
+		return process!;
+	}
+
+	private static void KillProcess(Process process)
+	{
 		try
 		{
 			process.Refresh();
@@ -646,6 +858,20 @@ public sealed class RealCliEndToEndTests
 				process.Kill(entireProcessTree: true);
 				process.WaitForExit(5_000);
 			}
+		}
+		catch (InvalidOperationException)
+		{
+		}
+	}
+
+	private static void StopProcess(Process? process)
+	{
+		if (process is null)
+			return;
+
+		try
+		{
+			KillProcess(process);
 		}
 		catch (InvalidOperationException)
 		{

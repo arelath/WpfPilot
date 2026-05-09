@@ -105,6 +105,18 @@ public sealed class CommandParsingTests
 	}
 
 	[Test]
+	public void ProcessesOptionsUseShowAllInsteadOfWpfOnly()
+	{
+		var definition = CliRootCommand.Create();
+		var showAll = definition.Root.Parse("processes --show-all", new System.CommandLine.ParserConfiguration());
+		var oldOption = definition.Root.Parse("processes --wpf-only", new System.CommandLine.ParserConfiguration());
+
+		Assert.IsEmpty(showAll.Errors);
+		Assert.True(showAll.GetValue(definition.ProcessesOptions.ShowAll));
+		Assert.IsNotEmpty(oldOption.Errors);
+	}
+
+	[Test]
 	public void ReadOnlyGapOptionsBind()
 	{
 		var definition = CliRootCommand.Create();

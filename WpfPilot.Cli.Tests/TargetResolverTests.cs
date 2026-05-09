@@ -84,7 +84,7 @@ public sealed class TargetResolverTests
 	}
 
 	[Test]
-	public void ListProcessesFiltersByNameAndWpfOnly()
+	public void ListProcessesFiltersByNameAndWpfCandidates()
 	{
 		var resolver = CreateResolver();
 

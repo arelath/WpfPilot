@@ -8,14 +8,26 @@ against the real CLI executable, not just fake sessions.
 
 Progress note, 2026-05-08: completed items below were verified with focused
 unit/integration tests plus manual published-CLI smoke runs against
-`WpfPilot.ExampleApp`. Streaming no longer hangs on short duration runs, but
-real stream message and stop envelopes are still missing, so those tasks remain
-open.
+`WpfPilot.ExampleApp`. Streaming no longer hangs on short duration runs.
 
 Progress note, 2026-05-08: added `RealCliEndToEndTests`, which launches the
 example app, runs the built CLI executable out of the test output directory,
 captures stdout/stderr/exit codes, and cleans up spawned processes. These tests
 currently prefer the x64 net8.0 ExampleApp artifact when present.
+
+Progress note, 2026-05-08: added process-exit and stream-timeout coverage,
+duration/cancellation stop-path tests, target-side stream cleanup tests,
+concurrent duplicate-session tests, pipe write-serialization tests, and
+published CLI packaging verification. Concurrent real CLI clients are documented
+as waiting on the single reusable pipe rather than returning `pipe-busy`.
+
+Progress note, 2026-05-08: fixed real reusable-pipe streaming so active stream
+messages are delivered while the same pipe remains open for `StopSendingCommand`.
+Real CLI coverage now verifies start, message, and stop envelopes for
+`visual-tree`, `visual-tree-delta`, `screenshot`, and `event-log`, including
+initial full-snapshot fallback, screenshot byte metadata, event-log heartbeat
+payloads, and idle pipe status after duration expiry and abrupt client
+disconnect.
 
 ## Highest Priority
 
@@ -51,7 +63,7 @@ currently prefer the x64 net8.0 ExampleApp artifact when present.
   `set`, `raise`, and `invoke` against `WpfPilot.ExampleApp`.
 - [x] Add real CLI streaming tests for `stream visual-tree`,
   `stream visual-tree-delta`, `stream screenshot`, and `stream event-log`.
-- [ ] Add real CLI negative-path tests for target-not-found, ambiguous-target,
+- [x] Add real CLI negative-path tests for target-not-found, ambiguous-target,
   no-match, stale-target, invalid arguments, invalid screenshot format or path,
   invalid key names, unknown routed events, unknown invoke operations, command
   timeout, and target process exit.
@@ -139,23 +151,25 @@ currently prefer the x64 net8.0 ExampleApp artifact when present.
 
 - [x] Debug and fix the real CLI hang with
   `stream visual-tree --duration-ms 150 --interval-ms 50`.
-- [ ] Ensure `--duration-ms` always sends `StopSendingCommand` before exit when
+- [x] Ensure `--duration-ms` always sends `StopSendingCommand` before exit when
   the pipe is still connected.
 - [ ] Ensure Ctrl+C cancellation sends `StopSendingCommand` before exit when
   possible.
 - [x] Ensure abrupt client disconnect cancels all connection-scoped
   subscriptions on the target side.
-- [ ] Ensure `pipe status` reports no active subscriptions after stream stop,
-  duration expiry, Ctrl+C cancellation, and client disconnect.
+- [x] Ensure `pipe status` reports no active subscriptions after stream
+  duration expiry and abrupt client disconnect.
+- [ ] Ensure `pipe status` reports no active subscriptions after real Ctrl+C
+  cancellation.
 - [x] Add real CLI tests for stream start envelope shape.
-- [ ] Add real CLI tests for stream message envelope shape.
-- [ ] Add real CLI tests for stream stop envelope shape.
-- [ ] Add real CLI tests for `visual-tree-delta` fallback behavior.
-- [ ] Add real CLI tests for screenshot stream metadata and byte counts.
-- [ ] Add real CLI tests for event-log heartbeat or event payload shape.
-- [ ] Add target-side tests proving stream background tasks do not continue
+- [x] Add real CLI tests for stream message envelope shape.
+- [x] Add real CLI tests for stream stop envelope shape.
+- [x] Add real CLI tests for `visual-tree-delta` fallback behavior.
+- [x] Add real CLI tests for screenshot stream metadata and byte counts.
+- [x] Add real CLI tests for event-log heartbeat or event payload shape.
+- [x] Add target-side tests proving stream background tasks do not continue
   after stop or disconnect.
-- [ ] Add target-side tests proving command responses and stream messages do
+- [x] Add target-side tests proving command responses and stream messages do
   not interleave on the pipe.
 
 ## Read-only Command Gaps
@@ -204,35 +218,36 @@ currently prefer the x64 net8.0 ExampleApp artifact when present.
   inactive.
 - [x] Add tests for `--no-inject` against the real CLI when the reusable pipe is
   already active.
-- [ ] Add real CLI tests for target process exit during attach and during a
-  command.
-- [ ] Add tests for pipe busy behavior with two concurrent real CLI clients, or
+- [x] Add real CLI tests for target process exit during a command.
+- [ ] Add real CLI tests for target process exit during attach.
+- [x] Add tests for pipe busy behavior with two concurrent real CLI clients, or
   document that the second client waits instead of returning `pipe-busy`.
-- [ ] Add tests proving duplicate reusable injection does not start multiple
+- [x] Add tests proving duplicate reusable injection does not start multiple
   target-side listeners for the same pipe.
-- [ ] Add tests proving `CliAppSession.Dispose` closes only the client pipe and
+- [x] Add tests proving `CliAppSession.Dispose` closes only the client pipe and
   never kills the target app.
 
 ## Packaging and Build
 
-- [ ] Add a CI/build target that publishes the CLI artifact intentionally.
-- [ ] Add a package/publish verification test that checks the artifact contains
-  `WpfPilot.Cli.exe`, runtime config, dependencies, `WpfPilot.dll`, and
-  injector resources for x86/x64.
-- [ ] Add a real published-artifact smoke test that runs from
+- [x] Add a CI/build target that publishes the CLI artifact intentionally.
+- [x] Add a package/publish verification test that checks the artifact contains
+  `WpfPilot.Cli.exe`, runtime config, dependencies, `WpfPilot.dll`,
+  target-framework-specific payload folders, and injector resources for
+  x86/x64.
+- [x] Add a real published-artifact smoke test that runs from
   `artifacts/WpfPilot.Cli/<Configuration>`.
 - [x] Document the exact supported build/test/publish commands in
   `Docs/HowToBuildAndTest.md` or the CLI design docs.
 
 ## Documentation Cleanup
 
-- [ ] Update `README.md` to match implemented command options and response
+- [x] Update `README.md` to match implemented command options and response
   shapes after fixes land.
-- [ ] Update `Architecture.md` to distinguish implemented behavior from
+- [x] Update `Architecture.md` to distinguish implemented behavior from
   planned/future behavior.
 - [x] Update `ProjectStructure.md` to reflect any added test harness files and
   helper classes.
-- [ ] Update `Milestones.md` so checkboxes represent verified behavior, not
+- [x] Update `Milestones.md` so checkboxes represent verified behavior, not
   intended behavior.
 - [x] Add final verification notes with exact commands, target frameworks,
   platform, and any skipped scenarios.

@@ -11,6 +11,9 @@ public static class Program
 	public static int Main(string[] args)
 	{
 		var definition = CliRootCommand.Create();
+		if (args.Length == 0)
+			return definition.Root.Parse(new[] { "--help" }, new ParserConfiguration()).Invoke(new InvocationConfiguration());
+
 		var parseResult = definition.Root.Parse(args, new ParserConfiguration());
 		if (parseResult.Errors.Count != 0)
 		{
