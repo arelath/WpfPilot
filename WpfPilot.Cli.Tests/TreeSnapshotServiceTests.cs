@@ -1,6 +1,8 @@
 namespace WpfPilot.Cli.Tests;
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WpfPilot.Cli.Services;
 using WpfPilot.Interop;
@@ -50,6 +52,49 @@ public sealed class TreeSnapshotServiceTests
 		Assert.AreEqual("root", maxDepthResult.Nodes[0].TargetId);
 		Assert.True(limitedResult.Truncated);
 		Assert.AreEqual(1, limitedResult.ReturnedCount);
+	}
+
+	[Test]
+	public void ShapeCanFilterByTypeNames()
+	{
+		var result = new TreeSnapshotService().Shape(
+			CreateSnapshot(),
+			new TreeSnapshotOptions("flat", -1, 100, IncludeHidden: true, TypeNames: new[] { "Button", "TextBlock" }));
+
+		Assert.AreEqual(2, result.ReturnedCount);
+		Assert.AreEqual(new[] { "save", "hidden" }, ToIds(result.Nodes));
+		Assert.AreEqual(new[] { "save", "hidden" }, result.RootIds);
+		CollectionAssert.AllItemsAreInstancesOfType(result.Nodes, typeof(TreeNodeResult));
+		Assert.True(result.Nodes.All(x => x.TypeName is "Button" or "TextBlock"));
+	}
+
+	[Test]
+	public void ShapeNestedPreservesFilteredDescendantRelationships()
+	{
+		var result = new TreeSnapshotService().Shape(
+			CreateNestedFilterSnapshot(),
+			new TreeSnapshotOptions("nested", -1, 100, IncludeHidden: true, TypeNames: new[] { "MenuItem", "Button" }));
+
+		Assert.AreEqual(new[] { "file", "save" }, result.RootIds);
+		Assert.AreEqual("file", result.Roots[0].TargetId);
+		Assert.AreEqual("open", result.Roots[0].Children[0].TargetId);
+		Assert.AreEqual("file", result.Roots[0].Children[0].ParentId);
+		Assert.AreEqual("save", result.Roots[1].TargetId);
+	}
+
+	[Test]
+	public void ShapeFlatProjectsParentsThroughFilteredIntermediates()
+	{
+		var result = new TreeSnapshotService().Shape(
+			CreateNestedFilterSnapshot(),
+			new TreeSnapshotOptions("flat", -1, 100, IncludeHidden: true, TypeNames: new[] { "MenuItem", "Button" }));
+
+		var file = result.Nodes.Single(x => x.TargetId == "file");
+		var open = result.Nodes.Single(x => x.TargetId == "open");
+
+		Assert.AreEqual(new[] { "file", "save" }, result.RootIds);
+		Assert.AreEqual(new[] { "open" }, file.ChildIds);
+		Assert.AreEqual("file", open.ParentId);
 	}
 
 	[Test]
@@ -123,5 +168,63 @@ public sealed class TreeSnapshotServiceTests
 			},
 			new[] { "Name", "IsVisible" },
 			new Dictionary<string, object?>());
+	}
+
+	private static VisualTreeSnapshot CreateNestedFilterSnapshot()
+	{
+		return new VisualTreeSnapshot(
+			new[] { "root" },
+			new[]
+			{
+				new VisualTreeNodeDto(
+					"root",
+					"Window",
+					null,
+					new[] { "menu", "panel" },
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+				new VisualTreeNodeDto(
+					"menu",
+					"Menu",
+					"root",
+					new[] { "file" },
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+				new VisualTreeNodeDto(
+					"file",
+					"MenuItem",
+					"menu",
+					new[] { "filePresenter" },
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+				new VisualTreeNodeDto(
+					"filePresenter",
+					"ContentPresenter",
+					"file",
+					new[] { "open" },
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+				new VisualTreeNodeDto(
+					"open",
+					"MenuItem",
+					"filePresenter",
+					Array.Empty<string>(),
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+				new VisualTreeNodeDto(
+					"panel",
+					"StackPanel",
+					"root",
+					new[] { "save" },
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+				new VisualTreeNodeDto(
+					"save",
+					"Button",
+					"panel",
+					Array.Empty<string>(),
+					new Dictionary<string, object?> { ["IsVisible"] = true }),
+			},
+			new[] { "IsVisible" },
+			new Dictionary<string, object?>());
+	}
+
+	private static IReadOnlyList<string> ToIds(IEnumerable<TreeNodeResult> nodes)
+	{
+		return nodes.Select(x => x.TargetId).ToArray();
 	}
 }

@@ -71,7 +71,7 @@ public sealed class CommandParsingTests
 	{
 		var definition = CliRootCommand.Create();
 		var result = definition.Root.Parse(
-			"tree --pid 123 --timeout-ms 42 --format text --pretty --debug --no-inject --pipe-id session-a --allow-actions --allow-arbitrary-invoke --after target",
+			"tree --pid 123 --timeout-ms 42 --format text --pretty --hide-empty false --debug --no-inject --pipe-id session-a --allow-actions --allow-arbitrary-invoke --after target",
 			new System.CommandLine.ParserConfiguration());
 
 		Assert.IsEmpty(result.Errors);
@@ -79,6 +79,7 @@ public sealed class CommandParsingTests
 		Assert.AreEqual(42, result.GetValue(definition.Options.TimeoutMs));
 		Assert.AreEqual("text", result.GetValue(definition.Options.Format));
 		Assert.True(result.GetValue(definition.Options.Pretty));
+		Assert.False(result.GetValue(definition.Options.HideEmpty));
 		Assert.True(result.GetValue(definition.Options.Debug));
 		Assert.True(result.GetValue(definition.Options.NoInject));
 		Assert.AreEqual("session-a", result.GetValue(definition.Options.PipeId));
@@ -97,6 +98,7 @@ public sealed class CommandParsingTests
 		Assert.AreEqual(10000, result.GetValue(definition.Options.TimeoutMs));
 		Assert.AreEqual("json", result.GetValue(definition.Options.Format));
 		Assert.False(result.GetValue(definition.Options.Pretty));
+		Assert.True(result.GetValue(definition.Options.HideEmpty));
 		Assert.False(result.GetValue(definition.Options.Debug));
 		Assert.False(result.GetValue(definition.Options.NoInject));
 		Assert.False(result.GetValue(definition.Options.AllowActions));
@@ -121,11 +123,12 @@ public sealed class CommandParsingTests
 	{
 		var definition = CliRootCommand.Create();
 
-		var tree = definition.Root.Parse("tree --pid 123 --root node-1 --include-path --props none", new System.CommandLine.ParserConfiguration());
+		var tree = definition.Root.Parse("tree --pid 123 --root node-1 --include-path --props none --type-names Button,TextBlock", new System.CommandLine.ParserConfiguration());
 		Assert.IsEmpty(tree.Errors);
 		Assert.AreEqual("node-1", tree.GetValue(definition.TreeOptions.Root));
 		Assert.True(tree.GetValue(definition.TreeOptions.IncludePath));
 		Assert.AreEqual("none", tree.GetValue(definition.TreeOptions.Properties));
+		Assert.AreEqual("Button,TextBlock", tree.GetValue(definition.TreeOptions.TypeNames));
 
 		var node = definition.Root.Parse("node --pid 123 --target-id node-1 --props default --subtree-depth 2", new System.CommandLine.ParserConfiguration());
 		Assert.IsEmpty(node.Errors);

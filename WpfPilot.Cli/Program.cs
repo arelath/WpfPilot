@@ -3,6 +3,7 @@ namespace WpfPilot.Cli;
 using System.CommandLine;
 using System.Linq;
 using WpfPilot.Cli.Commands;
+using WpfPilot.Cli.Configuration;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Targeting;
 
@@ -10,7 +11,26 @@ public static class Program
 {
 	public static int Main(string[] args)
 	{
-		var definition = CliRootCommand.Create();
+		return Run(args, CliDefaultsStore.DefaultPath);
+	}
+
+	public static int Run(string[] args, string defaultsPath)
+	{
+		var helpRequest = IsHelpRequest(args);
+		var defaults = CliDefaults.CreateBuiltIn();
+		try
+		{
+			defaults = CliDefaultsStore.LoadOrCreate(defaultsPath);
+		}
+		catch (CliDefaultsException ex)
+		{
+			if (helpRequest)
+				System.Console.Error.WriteLine($"Warning: {ex.Message}");
+			else
+				return WriteError(GetCommandName(args), new CliError("invalid-config", ex.Message));
+		}
+
+		var definition = CliRootCommand.Create(defaults);
 		if (args.Length == 0)
 			return definition.Root.Parse(new[] { "--help" }, new ParserConfiguration()).Invoke(new InvocationConfiguration());
 
@@ -59,5 +79,10 @@ public static class Program
 		}
 
 		return args[0];
+	}
+
+	private static bool IsHelpRequest(string[] args)
+	{
+		return args.Length == 0 || args.Any(x => x == "--help" || x == "-h" || x == "/?");
 	}
 }

@@ -533,6 +533,7 @@ Options:
 --root <targetId>        Return only a subtree.
 --max-depth <int>        Limit tree depth after capture.
 --shape flat|nested      Default: flat.
+--type-names <csv>       Include only exact WPF type names, e.g. Button,TextBlock,TextBox,MenuItem.
 --include-path           Include generated ancestry path strings.
 --include-hidden         Do not filter hidden/collapsed nodes client-side.
 ```
@@ -1446,13 +1447,15 @@ flag and should never be enabled by default in agent-facing workflows.
 JSON should be the default. `--format text` is for humans:
 
 ```text
-OK tree
+tree flat returned=2 total=3
+- Window targetId=root Name="Main"
+  - Button targetId=save Content="Save" IsEnabled=true IsVisible=true
 ERROR find no-match: No matching node was found.
 ```
 
-The current text output is a compact status line, not a full tree or table
-renderer. Diagnostics, when present, are still written to stderr. Agents should
-prefer JSON.
+The `tree` command has a dedicated text renderer. Other successful commands
+currently use a compact status line. Diagnostics, when present, are still
+written to stderr. Agents should prefer JSON.
 
 ## Protocol Usage
 

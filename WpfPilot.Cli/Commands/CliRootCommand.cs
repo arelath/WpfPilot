@@ -2,28 +2,36 @@ namespace WpfPilot.Cli.Commands;
 
 using System;
 using System.CommandLine;
+using WpfPilot.Cli.Configuration;
 
 public static class CliRootCommand
 {
 	public static CliRootCommandDefinition Create()
 	{
-		var commonOptions = CreateCommonOptions();
-		var processesOptions = CreateProcessesOptions();
-		var treeOptions = CreateTreeOptions();
-		var findOptions = CreateFindOptions();
-		var nodeOptions = CreateNodeOptions();
-		var propsOptions = CreatePropsOptions();
-		var selectorsOptions = CreateSelectorsOptions();
-		var screenshotOptions = CreateScreenshotOptions();
-		var waitOptions = CreateWaitOptions();
-		var streamOptions = CreateStreamOptions();
-		var clickOptions = CreateClickOptions();
-		var focusOptions = CreateFocusOptions();
-		var typeOptions = CreateTypeOptions();
-		var keyOptions = CreateKeyOptions();
-		var setOptions = CreateSetOptions();
-		var raiseOptions = CreateRaiseOptions();
-		var invokeOptions = CreateInvokeOptions();
+		return Create(CliDefaults.CreateBuiltIn());
+	}
+
+	public static CliRootCommandDefinition Create(CliDefaults defaults)
+	{
+		_ = defaults ?? throw new ArgumentNullException(nameof(defaults));
+
+		var commonOptions = CreateCommonOptions(defaults.Common);
+		var processesOptions = CreateProcessesOptions(defaults.Commands.Processes);
+		var treeOptions = CreateTreeOptions(defaults.Commands.Tree);
+		var findOptions = CreateFindOptions(defaults.Commands.Find);
+		var nodeOptions = CreateNodeOptions(defaults.Commands.Node);
+		var propsOptions = CreatePropsOptions(defaults.Commands.Props);
+		var selectorsOptions = CreateSelectorsOptions(defaults.Commands.Selectors);
+		var screenshotOptions = CreateScreenshotOptions(defaults.Commands.Screenshot);
+		var waitOptions = CreateWaitOptions(defaults.Commands.Wait);
+		var streamOptions = CreateStreamOptions(defaults.Commands.Stream);
+		var clickOptions = CreateClickOptions(defaults.Commands.Click);
+		var focusOptions = CreateFocusOptions(defaults.Commands.Focus);
+		var typeOptions = CreateTypeOptions(defaults.Commands.Type);
+		var keyOptions = CreateKeyOptions(defaults.Commands.Key);
+		var setOptions = CreateSetOptions(defaults.Commands.Set);
+		var raiseOptions = CreateRaiseOptions(defaults.Commands.Raise);
+		var invokeOptions = CreateInvokeOptions(defaults.Commands.Invoke);
 		var root = new RootCommand("Inspect and interact with WPF applications through WpfPilot.");
 		root.SetAction(_ => 0);
 		AddCommonOptions(root, commonOptions);
@@ -57,6 +65,7 @@ public static class CliRootCommand
 		tree.Add(treeOptions.MaxDepth);
 		tree.Add(treeOptions.Limit);
 		tree.Add(treeOptions.Properties);
+		tree.Add(treeOptions.TypeNames);
 		tree.Add(treeOptions.IncludePath);
 		tree.Add(treeOptions.IncludeHidden);
 		root.Add(tree);
@@ -182,25 +191,23 @@ public static class CliRootCommand
 		return command;
 	}
 
-	private static CliCommonOptions CreateCommonOptions()
+	private static CliCommonOptions CreateCommonOptions(CliCommonDefaults defaults)
 	{
-		var processId = CreateOption<int?>("--pid", "Target process ID.");
-		var processName = CreateOption<string?>("--process", "Target process name.");
-		var windowTitle = CreateOption<string?>("--window-title", "Target main window title substring.");
-		var timeoutMs = CreateOption<int>("--timeout-ms", "Command timeout in milliseconds.");
-		var format = CreateOption<string>("--format", "Output format.");
-		var pretty = CreateOption<bool>("--pretty", "Pretty-print JSON output.");
-		var debug = CreateOption<bool>("--debug", "Include diagnostic details.");
-		var noInject = CreateOption<bool>("--no-inject", "Fail if the reusable payload pipe is not already active.");
-		var pipeId = CreateOption<string?>("--pipe-id", "Optional custom reusable pipe identity.");
-		var allowActions = CreateOption<bool>("--allow-actions", "Allow mutating action commands when strict mode is enabled.");
-		var allowArbitraryInvoke = CreateOption<bool>("--allow-arbitrary-invoke", "Allow advanced arbitrary invoke expressions.");
-		var after = CreateOption<string>("--after", "Snapshot to include after an action: none, target, or tree.");
+		var processId = CreateOption<int?>("--pid", "Target process ID.", defaults.Pid);
+		var processName = CreateOption<string?>("--process", "Target process name.", defaults.Process);
+		var windowTitle = CreateOption<string?>("--window-title", "Target main window title substring.", defaults.WindowTitle);
+		var timeoutMs = CreateOption<int>("--timeout-ms", "Command timeout in milliseconds.", defaults.TimeoutMs);
+		var format = CreateOption<string>("--format", "Output format.", defaults.Format);
+		var pretty = CreateBoolOption("--pretty", "Pretty-print JSON output.", defaults.Pretty);
+		var hideEmpty = CreateBoolOption("--hide-empty", "Hide null and empty JSON properties.", defaults.HideEmpty);
+		var debug = CreateBoolOption("--debug", "Include diagnostic details.", defaults.Debug);
+		var noInject = CreateBoolOption("--no-inject", "Fail if the reusable payload pipe is not already active.", defaults.NoInject);
+		var pipeId = CreateOption<string?>("--pipe-id", "Optional custom reusable pipe identity.", defaults.PipeId);
+		var allowActions = CreateBoolOption("--allow-actions", "Allow mutating action commands when strict mode is enabled.", defaults.AllowActions);
+		var allowArbitraryInvoke = CreateBoolOption("--allow-arbitrary-invoke", "Allow advanced arbitrary invoke expressions.", defaults.AllowArbitraryInvoke);
+		var after = CreateOption<string>("--after", "Snapshot to include after an action: none, target, or tree.", defaults.After);
 
-		timeoutMs.DefaultValueFactory = _ => 10000;
-		format.DefaultValueFactory = _ => "json";
 		format.AcceptOnlyFromAmong("json", "text");
-		after.DefaultValueFactory = _ => "none";
 		after.AcceptOnlyFromAmong("none", "target", "tree");
 
 		return new CliCommonOptions(
@@ -210,6 +217,7 @@ public static class CliRootCommand
 			timeoutMs,
 			format,
 			pretty,
+			hideEmpty,
 			debug,
 			noInject,
 			pipeId,
@@ -218,234 +226,229 @@ public static class CliRootCommand
 			after);
 	}
 
-	private static CliProcessesOptions CreateProcessesOptions()
+	private static CliProcessesOptions CreateProcessesOptions(CliProcessesDefaults defaults)
 	{
 		return new CliProcessesOptions(
-			CreateOption<string?>("--name", "Filter by process name or window title."),
-			CreateOption<bool>("--show-all", "Show all processes instead of only likely WPF processes."));
+			CreateOption<string?>("--name", "Filter by process name or window title.", defaults.Name),
+			CreateBoolOption("--show-all", "Show all processes instead of only likely WPF processes.", defaults.ShowAll));
 	}
 
-	private static CliTreeOptions CreateTreeOptions()
+	private static CliTreeOptions CreateTreeOptions(CliTreeDefaults defaults)
 	{
-		var shape = CreateOption<string>("--shape", "Tree output shape: flat or nested.");
-		shape.DefaultValueFactory = _ => "flat";
+		var shape = CreateOption<string>("--shape", "Tree output shape: flat or nested.", defaults.Shape);
 		shape.AcceptOnlyFromAmong("flat", "nested");
 
-		var maxDepth = CreateOption<int>("--max-depth", "Maximum depth to include. Use -1 for unlimited.");
-		maxDepth.DefaultValueFactory = _ => -1;
-
-		var limit = CreateOption<int>("--limit", "Maximum number of nodes to return.");
-		limit.DefaultValueFactory = _ => 1000;
-
-		var properties = CreateOption<string>("--props", "Comma-separated property names to request.");
-		properties.DefaultValueFactory = _ => string.Join(",", TreeCommandHandler.DefaultPropertyNames);
+		var maxDepth = CreateOption<int>("--max-depth", "Maximum depth to include. Use -1 for unlimited.", defaults.MaxDepth);
+		var limit = CreateOption<int>("--limit", "Maximum number of nodes to return.", defaults.Limit);
+		var properties = CreateOption<string>("--props", "Comma-separated property names to request.", JoinCsv(defaults.Props));
+		var typeNames = CreateOption<string?>("--type-names", "Comma-separated WPF type names to include, e.g. Button,TextBlock,TextBox,MenuItem.", defaults.TypeNames is null ? null : JoinCsv(defaults.TypeNames));
 
 		return new CliTreeOptions(
 			shape,
-			CreateOption<string?>("--root", "Optional TargetId to use as the tree root."),
+			CreateOption<string?>("--root", "Optional TargetId to use as the tree root.", defaults.Root),
 			maxDepth,
 			limit,
 			properties,
-			CreateOption<bool>("--include-path", "Include generated ancestry path strings."),
-			CreateOption<bool>("--include-hidden", "Include nodes with IsVisible=false."));
+			typeNames,
+			CreateBoolOption("--include-path", "Include generated ancestry path strings.", defaults.IncludePath),
+			CreateBoolOption("--include-hidden", "Include nodes with IsVisible=false.", defaults.IncludeHidden));
 	}
 
-	private static CliFindOptions CreateFindOptions()
+	private static CliFindOptions CreateFindOptions(CliFindDefaults defaults)
 	{
-		var limit = CreateOption<int>("--limit", "Maximum number of matches to return.");
-		limit.DefaultValueFactory = _ => 50;
-
-		var include = CreateOption<string>("--include", "Comma-separated extras: path,properties.");
-		include.DefaultValueFactory = _ => "path,properties";
+		var limit = CreateOption<int>("--limit", "Maximum number of matches to return.", defaults.Limit);
+		var include = CreateOption<string>("--include", "Comma-separated extras: path,properties.", JoinCsv(defaults.Include));
 
 		return new CliFindOptions(
-			CreateOption<string?>("--type", "Match exact WPF type name."),
-			CreateOption<string?>("--type-contains", "Match WPF type name substring."),
-			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name."),
-			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId."),
-			CreateOption<string?>("--text", "Match Text or Content."),
-			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true."),
-			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save."),
-			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save."),
-			CreateOption<bool>("--visible", "Require IsVisible=true."),
-			CreateOption<bool>("--enabled", "Require IsEnabled=true."),
-			CreateOption<bool>("--case-sensitive", "Use case-sensitive string matching."),
+			CreateOption<string?>("--type", "Match exact WPF type name.", defaults.Type),
+			CreateOption<string?>("--type-contains", "Match WPF type name substring.", defaults.TypeContains),
+			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name.", defaults.Name),
+			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId.", defaults.AutomationId),
+			CreateOption<string?>("--text", "Match Text or Content.", defaults.Text),
+			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true.", defaults.PropertyEquals),
+			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save.", defaults.PropertyContains),
+			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save.", defaults.PropertyRegex),
+			CreateBoolOption("--visible", "Require IsVisible=true.", defaults.Visible),
+			CreateBoolOption("--enabled", "Require IsEnabled=true.", defaults.Enabled),
+			CreateBoolOption("--case-sensitive", "Use case-sensitive string matching.", defaults.CaseSensitive),
 			limit,
 			include,
-			CreateOption<bool>("--require-match", "Return no-match when no nodes match."));
+			CreateBoolOption("--require-match", "Return no-match when no nodes match.", defaults.RequireMatch));
 	}
 
-	private static CliNodeOptions CreateNodeOptions()
+	private static CliNodeOptions CreateNodeOptions(CliNodeDefaults defaults)
 	{
-		var properties = CreateOption<string>("--props", "Comma-separated property names, `default`, or `none`.");
-		properties.DefaultValueFactory = _ => "default";
-
-		var subtreeDepth = CreateOption<int?>("--subtree-depth", "Include descendants up to this depth.");
+		var properties = CreateOption<string>("--props", "Comma-separated property names, `default`, or `none`.", defaults.Props);
+		var subtreeDepth = CreateOption<int?>("--subtree-depth", "Include descendants up to this depth.", defaults.SubtreeDepth);
 
 		return new CliNodeOptions(
-			CreateOption<string?>("--target-id", "TargetId of the node to return."),
+			CreateOption<string?>("--target-id", "TargetId of the node to return.", defaults.TargetId),
 			properties,
-			CreateOption<bool>("--ancestors", "Include ancestor nodes."),
-			CreateOption<bool>("--children", "Include immediate child nodes."),
-			CreateOption<bool>("--subtree", "Include descendant nodes."),
+			CreateBoolOption("--ancestors", "Include ancestor nodes.", defaults.Ancestors),
+			CreateBoolOption("--children", "Include immediate child nodes.", defaults.Children),
+			CreateBoolOption("--subtree", "Include descendant nodes.", defaults.Subtree),
 			subtreeDepth);
 	}
 
-	private static CliPropsOptions CreatePropsOptions()
+	private static CliPropsOptions CreatePropsOptions(CliPropsDefaults defaults)
 	{
-		var properties = CreateOption<string>("--props", "Comma-separated property names to return.");
-		properties.DefaultValueFactory = _ => string.Join(",", TreeCommandHandler.DefaultPropertyNames);
+		var properties = CreateOption<string>("--props", "Comma-separated property names to return.", JoinCsv(defaults.Props));
 
 		return new CliPropsOptions(
-			CreateOption<string?>("--target-id", "TargetId of the node to inspect."),
+			CreateOption<string?>("--target-id", "TargetId of the node to inspect.", defaults.TargetId),
 			properties);
 	}
 
-	private static CliSelectorsOptions CreateSelectorsOptions()
+	private static CliSelectorsOptions CreateSelectorsOptions(CliSelectorsDefaults defaults)
 	{
-		return new CliSelectorsOptions(CreateOption<string?>("--target-id", "TargetId of the node to inspect."));
+		return new CliSelectorsOptions(CreateOption<string?>("--target-id", "TargetId of the node to inspect.", defaults.TargetId));
 	}
 
-	private static CliScreenshotOptions CreateScreenshotOptions()
+	private static CliScreenshotOptions CreateScreenshotOptions(CliScreenshotDefaults defaults)
 	{
-		var imageFormat = CreateOption<string>("--image-format", "Image format: png, jpg, jpeg, bmp, or gif.");
-		imageFormat.DefaultValueFactory = _ => "png";
+		var imageFormat = CreateOption<string>("--image-format", "Image format: png, jpg, jpeg, bmp, or gif.", defaults.ImageFormat);
 		imageFormat.AcceptOnlyFromAmong("png", "jpg", "jpeg", "bmp", "gif");
 
 		return new CliScreenshotOptions(
-			CreateOption<string?>("--target-id", "Optional TargetId of the element to capture."),
+			CreateOption<string?>("--target-id", "Optional TargetId of the element to capture.", defaults.TargetId),
 			imageFormat,
-			CreateOption<string?>("--out", "Optional file path to write."),
-			CreateOption<bool>("--base64", "Include base64 image bytes in JSON output."));
+			CreateOption<string?>("--out", "Optional file path to write.", defaults.OutputPath),
+			CreateBoolOption("--base64", "Include base64 image bytes in JSON output.", defaults.Base64));
 	}
 
-	private static CliWaitOptions CreateWaitOptions()
+	private static CliWaitOptions CreateWaitOptions(CliWaitDefaults defaults)
 	{
-		var intervalMs = CreateOption<int>("--interval-ms", "Polling interval in milliseconds.");
-		intervalMs.DefaultValueFactory = _ => 250;
-
-		var matchCount = CreateOption<int>("--match-count", "Required number of matching nodes.");
-		matchCount.DefaultValueFactory = _ => 1;
+		var intervalMs = CreateOption<int>("--interval-ms", "Polling interval in milliseconds.", defaults.IntervalMs);
+		var matchCount = CreateOption<int>("--match-count", "Required number of matching nodes.", defaults.MatchCount);
 
 		return new CliWaitOptions(
-			CreateOption<string?>("--type", "Match exact WPF type name."),
-			CreateOption<string?>("--type-contains", "Match WPF type name substring."),
-			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name."),
-			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId."),
-			CreateOption<string?>("--text", "Match Text or Content."),
-			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true."),
-			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save."),
-			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save."),
-			CreateOption<bool>("--visible", "Require IsVisible=true."),
-			CreateOption<bool>("--enabled", "Require IsEnabled=true."),
-			CreateOption<bool>("--case-sensitive", "Use case-sensitive string matching."),
+			CreateOption<string?>("--type", "Match exact WPF type name.", defaults.Type),
+			CreateOption<string?>("--type-contains", "Match WPF type name substring.", defaults.TypeContains),
+			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name.", defaults.Name),
+			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId.", defaults.AutomationId),
+			CreateOption<string?>("--text", "Match Text or Content.", defaults.Text),
+			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true.", defaults.PropertyEquals),
+			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save.", defaults.PropertyContains),
+			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save.", defaults.PropertyRegex),
+			CreateBoolOption("--visible", "Require IsVisible=true.", defaults.Visible),
+			CreateBoolOption("--enabled", "Require IsEnabled=true.", defaults.Enabled),
+			CreateBoolOption("--case-sensitive", "Use case-sensitive string matching.", defaults.CaseSensitive),
 			intervalMs,
 			matchCount,
-			CreateOption<bool>("--require-match", "Return no-match when the wait times out."));
+			CreateBoolOption("--require-match", "Return no-match when the wait times out.", defaults.RequireMatch));
 	}
 
-	private static CliStreamOptions CreateStreamOptions()
+	private static CliStreamOptions CreateStreamOptions(CliStreamDefaults defaults)
 	{
-		var durationMs = CreateOption<int>("--duration-ms", "Maximum stream duration in milliseconds. Use 0 to run until canceled.");
-		durationMs.DefaultValueFactory = _ => 0;
+		var durationMs = CreateOption<int>("--duration-ms", "Maximum stream duration in milliseconds. Use 0 to run until canceled.", defaults.DurationMs);
+		var intervalMs = CreateOption<int>("--interval-ms", "Streaming interval in milliseconds.", defaults.IntervalMs);
+		var properties = CreateOption<string>("--props", "Comma-separated visual tree property names.", JoinCsv(defaults.Props));
 
-		var intervalMs = CreateOption<int>("--interval-ms", "Streaming interval in milliseconds.");
-		intervalMs.DefaultValueFactory = _ => 1_000;
-
-		var properties = CreateOption<string>("--props", "Comma-separated visual tree property names.");
-		properties.DefaultValueFactory = _ => string.Join(",", TreeCommandHandler.DefaultPropertyNames);
-
-		var imageFormat = CreateOption<string>("--image-format", "Screenshot stream image format: png, jpg, jpeg, bmp, or gif.");
-		imageFormat.DefaultValueFactory = _ => "png";
+		var imageFormat = CreateOption<string>("--image-format", "Screenshot stream image format: png, jpg, jpeg, bmp, or gif.", defaults.ImageFormat);
 		imageFormat.AcceptOnlyFromAmong("png", "jpg", "jpeg", "bmp", "gif");
 
 		return new CliStreamOptions(
 			durationMs,
 			intervalMs,
 			properties,
-			CreateOption<string?>("--target-id", "Optional TargetId for element-specific screenshot streaming."),
+			CreateOption<string?>("--target-id", "Optional TargetId for element-specific screenshot streaming.", defaults.TargetId),
 			imageFormat);
 	}
 
-	private static CliClickOptions CreateClickOptions()
+	private static CliClickOptions CreateClickOptions(CliClickDefaults defaults)
 	{
-		var button = CreateOption<string>("--button", "Mouse button: left or right.");
-		button.DefaultValueFactory = _ => "Left";
+		var button = CreateOption<string>("--button", "Mouse button: left or right.", defaults.Button);
 		button.AcceptOnlyFromAmong("left", "right", "Left", "Right");
 
 		return new CliClickOptions(
-			CreateElementSelectorOptions("TargetId of the element to click."),
+			CreateElementSelectorOptions("TargetId of the element to click.", defaults.Selector),
 			button,
-			CreateOption<bool>("--double", "Send a double-click routed event."));
+			CreateBoolOption("--double", "Send a double-click routed event.", defaults.Double));
 	}
 
-	private static CliFocusOptions CreateFocusOptions()
+	private static CliFocusOptions CreateFocusOptions(CliFocusDefaults defaults)
 	{
-		return new CliFocusOptions(CreateElementSelectorOptions("TargetId of the element to focus."));
+		return new CliFocusOptions(CreateElementSelectorOptions("TargetId of the element to focus.", defaults.Selector));
 	}
 
-	private static CliTypeOptions CreateTypeOptions()
+	private static CliTypeOptions CreateTypeOptions(CliTypeDefaults defaults)
 	{
 		return new CliTypeOptions(
-			CreateElementSelectorOptions("Optional TargetId to focus before typing."),
-			CreateOption<string?>("--text", "Text to type."),
-			CreateOption<bool>("--clear-first", "Clear the target text before typing."));
+			CreateElementSelectorOptions("Optional TargetId to focus before typing.", defaults.Selector),
+			CreateOption<string?>("--text", "Text to type.", defaults.Text),
+			CreateBoolOption("--clear-first", "Clear the target text before typing.", defaults.ClearFirst));
 	}
 
-	private static CliKeyOptions CreateKeyOptions()
+	private static CliKeyOptions CreateKeyOptions(CliKeyDefaults defaults)
 	{
-		var foreground = CreateOption<bool>("--foreground", "Bring the target main window to foreground first.");
-		foreground.DefaultValueFactory = _ => true;
-
-		var delayMs = CreateOption<int>("--delay-ms", "Delay between sequential key groups.");
-		delayMs.DefaultValueFactory = _ => 50;
+		var foreground = CreateBoolOption("--foreground", "Bring the target main window to foreground first.", defaults.Foreground);
+		var delayMs = CreateOption<int>("--delay-ms", "Delay between sequential key groups.", defaults.DelayMs);
 
 		return new CliKeyOptions(
-			CreateOption<string?>("--keys", "Comma-separated key groups. Use plus signs for held modifiers."),
+			CreateOption<string?>("--keys", "Comma-separated key groups. Use plus signs for held modifiers.", defaults.Keys),
 			foreground,
 			delayMs);
 	}
 
-	private static CliSetOptions CreateSetOptions()
+	private static CliSetOptions CreateSetOptions(CliSetDefaults defaults)
 	{
 		return new CliSetOptions(
-			CreateElementSelectorOptions("TargetId of the element to modify."),
-			CreateOption<string?>("--property", "Property name to set."),
-			CreateOption<string?>("--value", "String value to assign."));
+			CreateElementSelectorOptions("TargetId of the element to modify.", defaults.Selector),
+			CreateOption<string?>("--property", "Property name to set.", defaults.Property),
+			CreateOption<string?>("--value", "String value to assign.", defaults.Value));
 	}
 
-	private static CliRaiseOptions CreateRaiseOptions()
+	private static CliRaiseOptions CreateRaiseOptions(CliRaiseDefaults defaults)
 	{
 		return new CliRaiseOptions(
-			CreateElementSelectorOptions("TargetId of the element to raise on."),
-			CreateOption<string?>("--event", "Allow-listed routed event name."));
+			CreateElementSelectorOptions("TargetId of the element to raise on.", defaults.Selector),
+			CreateOption<string?>("--event", "Allow-listed routed event name.", defaults.Event));
 	}
 
-	private static CliInvokeOptions CreateInvokeOptions()
+	private static CliInvokeOptions CreateInvokeOptions(CliInvokeDefaults defaults)
 	{
 		return new CliInvokeOptions(
-			CreateElementSelectorOptions("TargetId of the element to invoke on."),
-			CreateOption<string?>("--operation", "Allow-listed operation name."),
-			CreateOption<string?>("--code", "Advanced arbitrary invoke expression payload."));
+			CreateElementSelectorOptions("TargetId of the element to invoke on.", defaults.Selector),
+			CreateOption<string?>("--operation", "Allow-listed operation name.", defaults.Operation),
+			CreateOption<string?>("--code", "Advanced arbitrary invoke expression payload.", defaults.Code));
 	}
 
-	private static CliElementSelectorOptions CreateElementSelectorOptions(string targetIdDescription)
+	private static CliElementSelectorOptions CreateElementSelectorOptions(string targetIdDescription, CliElementSelectorDefaults defaults)
 	{
 		return new CliElementSelectorOptions(
-			CreateOption<string?>("--target-id", targetIdDescription),
-			CreateOption<string?>("--type", "Match exact WPF type name."),
-			CreateOption<string?>("--type-contains", "Match WPF type name substring."),
-			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name."),
-			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId."),
-			CreateOption<string?>("--text", "Match Text or Content."),
-			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true."),
-			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save."),
-			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save."),
-			CreateOption<bool>("--case-sensitive", "Use case-sensitive string matching."),
-			CreateOption<bool>("--first", "Use the first matching element."),
-			CreateOption<int?>("--index", "Use a zero-based match index."),
-			CreateOption<bool>("--require-visible", "Require IsVisible=true."),
-			CreateOption<bool>("--require-enabled", "Require IsEnabled=true."));
+			CreateOption<string?>("--target-id", targetIdDescription, defaults.TargetId),
+			CreateOption<string?>("--type", "Match exact WPF type name.", defaults.Type),
+			CreateOption<string?>("--type-contains", "Match WPF type name substring.", defaults.TypeContains),
+			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name.", defaults.Name),
+			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId.", defaults.AutomationId),
+			CreateOption<string?>("--text", "Match Text or Content.", defaults.Text),
+			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true.", defaults.PropertyEquals),
+			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save.", defaults.PropertyContains),
+			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save.", defaults.PropertyRegex),
+			CreateBoolOption("--case-sensitive", "Use case-sensitive string matching.", defaults.CaseSensitive),
+			CreateBoolOption("--first", "Use the first matching element.", defaults.First),
+			CreateOption<int?>("--index", "Use a zero-based match index.", defaults.Index),
+			CreateBoolOption("--require-visible", "Require IsVisible=true.", defaults.RequireVisible),
+			CreateBoolOption("--require-enabled", "Require IsEnabled=true.", defaults.RequireEnabled));
+	}
+
+	private static CliElementSelectorOptions CreateElementSelectorOptions(string targetIdDescription, CliElementSelectorWithoutTextDefaults defaults)
+	{
+		return new CliElementSelectorOptions(
+			CreateOption<string?>("--target-id", targetIdDescription, defaults.TargetId),
+			CreateOption<string?>("--type", "Match exact WPF type name.", defaults.Type),
+			CreateOption<string?>("--type-contains", "Match WPF type name substring.", defaults.TypeContains),
+			CreateOption<string?>("--name", "Match Name or AutomationProperties.Name.", defaults.Name),
+			CreateOption<string?>("--automation-id", "Match AutomationProperties.AutomationId.", defaults.AutomationId),
+			CreateOption<string?>("--text", "Match Text or Content.", null),
+			CreateOption<string?>("--prop", "Semicolon-separated exact property filters, e.g. Name=Save;IsEnabled=true.", defaults.PropertyEquals),
+			CreateOption<string?>("--contains", "Semicolon-separated property contains filters, e.g. Text=Save.", defaults.PropertyContains),
+			CreateOption<string?>("--regex", "Semicolon-separated property regex filters, e.g. Name=^Save.", defaults.PropertyRegex),
+			CreateBoolOption("--case-sensitive", "Use case-sensitive string matching.", defaults.CaseSensitive),
+			CreateBoolOption("--first", "Use the first matching element.", defaults.First),
+			CreateOption<int?>("--index", "Use a zero-based match index.", defaults.Index),
+			CreateBoolOption("--require-visible", "Require IsVisible=true.", defaults.RequireVisible),
+			CreateBoolOption("--require-enabled", "Require IsEnabled=true.", defaults.RequireEnabled));
 	}
 
 	private static Option<T> CreateOption<T>(string name, string description)
@@ -457,6 +460,37 @@ public static class CliRootCommand
 		};
 	}
 
+	private static Option<T> CreateOption<T>(string name, string description, T defaultValue)
+	{
+		var option = CreateOption<T>(name, description);
+		option.DefaultValueFactory = _ => defaultValue;
+		return option;
+	}
+
+	private static Option<bool> CreateBoolOption(string name, string description, bool defaultValue)
+	{
+		var option = CreateOption<bool>(name, description);
+		option.Arity = ArgumentArity.ZeroOrOne;
+		option.DefaultValueFactory = _ => defaultValue;
+		option.CustomParser = result =>
+		{
+			if (result.Tokens.Count == 0)
+				return true;
+
+			if (bool.TryParse(result.Tokens[0].Value, out var value))
+				return value;
+
+			result.AddError($"Option `{name}` expects `true` or `false`.");
+			return defaultValue;
+		};
+		return option;
+	}
+
+	private static string JoinCsv(System.Collections.Generic.IEnumerable<string> values)
+	{
+		return string.Join(",", values);
+	}
+
 	private static void AddCommonOptions(Command root, CliCommonOptions commonOptions)
 	{
 		root.Add(commonOptions.ProcessId);
@@ -465,6 +499,7 @@ public static class CliRootCommand
 		root.Add(commonOptions.TimeoutMs);
 		root.Add(commonOptions.Format);
 		root.Add(commonOptions.Pretty);
+		root.Add(commonOptions.HideEmpty);
 		root.Add(commonOptions.Debug);
 		root.Add(commonOptions.NoInject);
 		root.Add(commonOptions.PipeId);
@@ -521,6 +556,7 @@ public sealed record CliCommonOptions(
 	Option<int> TimeoutMs,
 	Option<string> Format,
 	Option<bool> Pretty,
+	Option<bool> HideEmpty,
 	Option<bool> Debug,
 	Option<bool> NoInject,
 	Option<string?> PipeId,
@@ -536,6 +572,7 @@ public sealed record CliTreeOptions(
 	Option<int> MaxDepth,
 	Option<int> Limit,
 	Option<string> Properties,
+	Option<string?> TypeNames,
 	Option<bool> IncludePath,
 	Option<bool> IncludeHidden);
 

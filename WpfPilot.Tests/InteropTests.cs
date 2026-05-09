@@ -1,7 +1,11 @@
 ﻿namespace WpfPilot.Tests;
 
+using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
+using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Interop;
 
 [TestFixture]
@@ -54,6 +58,25 @@ public sealed class InteropTests
 		});
 	}
 
+	[Test]
+	public void MessagePackerReadsCoreLibraryTypeNamesFromOtherRuntimes()
+	{
+		var packed = MessagePacker.Pack(new Dictionary<string, object>
+		{
+			["Kind"] = "HelloCommand",
+			["TimeoutMs"] = 42,
+		});
+		var raw = InvokeMessagePackerString("Decompress", packed);
+		var currentCoreLibraryName = typeof(object).Assembly.GetName().Name!;
+		var foreignCoreLibraryName = currentCoreLibraryName == "mscorlib" ? "System.Private.CoreLib" : "mscorlib";
+		var foreignPacked = InvokeMessagePackerString("Compress", raw.Replace(currentCoreLibraryName, foreignCoreLibraryName));
+
+		var unpacked = MessagePacker.Unpack(foreignPacked);
+
+		Assert.AreEqual("HelloCommand", CommandValueReader.GetRequiredString(unpacked, "Kind"));
+		Assert.AreEqual(42, CommandValueReader.GetInt32(unpacked, "TimeoutMs"));
+	}
+
 	public class ExampleClass
 	{
 		public static ExampleClass Create()
@@ -67,5 +90,12 @@ public sealed class InteropTests
 		}
 
 		public int Value { get; }
+	}
+
+	private static string InvokeMessagePackerString(string methodName, string value)
+	{
+		return (string) typeof(MessagePacker)
+			.GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Static)!
+			.Invoke(null, new object[] { value })!;
 	}
 }

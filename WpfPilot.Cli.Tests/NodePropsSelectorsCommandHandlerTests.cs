@@ -59,7 +59,7 @@ public sealed class NodePropsSelectorsCommandHandlerTests
 		Assert.AreEqual(0, noneExitCode);
 		CollectionAssert.IsEmpty((IReadOnlyList<string>) noneSession.LastCommand!["PropNames"]);
 		using var noneJson = JsonDocument.Parse(noneOutput.ToString());
-		Assert.AreEqual(0, noneJson.RootElement.GetProperty("data").GetProperty("node").GetProperty("properties").EnumerateObject().Count());
+		Assert.False(noneJson.RootElement.GetProperty("data").GetProperty("node").TryGetProperty("properties", out _));
 
 		var defaultSession = new FakeSession(CreateSnapshot());
 		var defaultExitCode = new NodeCommandHandler(

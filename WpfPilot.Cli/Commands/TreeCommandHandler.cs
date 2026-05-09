@@ -60,7 +60,8 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 			treeOptions.Limit,
 			treeOptions.IncludePath,
 			treeOptions.IncludeHidden,
-			propertySelection.OutputProperties);
+			propertySelection.OutputProperties,
+			treeOptions.TypeNames);
 
 		try
 		{
@@ -107,7 +108,8 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 			parseResult.GetValue(TreeOptions.IncludeHidden),
 			parseResult.GetValue(TreeOptions.Root),
 			parseResult.GetValue(TreeOptions.IncludePath),
-			outputProperties);
+			outputProperties,
+			GetTypeNameSelection(parseResult.GetValue(TreeOptions.TypeNames)));
 	}
 
 	internal static PropertySelection GetPropertySelection(string? rawProperties)
@@ -129,6 +131,14 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 			.Where(x => x.Length != 0)
 			.Distinct(StringComparer.Ordinal)
 			.ToArray();
+	}
+
+	internal static IReadOnlyList<string> GetTypeNameSelection(string? rawTypeNames)
+	{
+		if (string.IsNullOrWhiteSpace(rawTypeNames))
+			return Array.Empty<string>();
+
+		return SplitCsv(rawTypeNames);
 	}
 
 	private static IReadOnlyList<string> GetRequestedPropertyNames(PropertySelection selection, bool includeHidden)
@@ -159,6 +169,7 @@ public sealed record TreeCommandOptions(
 	int Limit,
 	bool IncludePath,
 	bool IncludeHidden,
-	IReadOnlyList<string> Properties);
+	IReadOnlyList<string> Properties,
+	IReadOnlyList<string> TypeNames);
 
 public sealed record PropertySelection(IReadOnlyList<string> OutputProperties);

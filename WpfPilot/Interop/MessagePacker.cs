@@ -58,6 +58,7 @@ internal static class MessagePacker
 
 		// Include type information so we can deserialize to the correct type. Otherwise we could get a long when we wanted an int, etc.
 		TypeNameHandling = TypeNameHandling.All,
+		SerializationBinder = CrossRuntimeSerializationBinder.Instance,
 
 		// Some apps have a deep object graph.
 		MaxDepth = 1000,

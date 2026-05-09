@@ -55,7 +55,7 @@ public abstract class CommandHandlerBase : ICommandHandler
 	{
 		Output.Write(
 			ResponseFactory.Error(commandName, error, target, CreateDebugDiagnostics(parseResult, commandName, error)),
-			new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty)));
+			CreateOutputOptions(parseResult));
 		return ExitCodeMapper.Map(error);
 	}
 
@@ -63,8 +63,16 @@ public abstract class CommandHandlerBase : ICommandHandler
 	{
 		Output.Write(
 			ResponseFactory.Success(commandName, target, data),
-			new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty)));
+			CreateOutputOptions(parseResult));
 		return 0;
+	}
+
+	protected CliOutputOptions CreateOutputOptions(ParseResult parseResult)
+	{
+		return new CliOutputOptions(
+			parseResult.GetValue(CommonOptions.Format),
+			parseResult.GetValue(CommonOptions.Pretty),
+			parseResult.GetValue(CommonOptions.HideEmpty));
 	}
 
 	protected TargetSelector GetTargetSelector(ParseResult parseResult)

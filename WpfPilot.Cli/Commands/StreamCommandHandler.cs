@@ -67,7 +67,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 			if (string.IsNullOrWhiteSpace(subscriptionId))
 				return WriteError(parseResult, CommandName, new CliError("protocol-error", "The target returned an unexpected stream start response.", commandOptions), session.Target);
 
-			var outputOptions = new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty));
+			var outputOptions = CreateOutputOptions(parseResult);
 			Output.Write(ResponseFactory.Success(CommandName, session.Target, stream.InitialResponse), outputOptions);
 
 			using var cancellation = ExternalCancellationToken.HasValue ? null : Cancellation.CreateConsoleCancellationScope();

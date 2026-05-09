@@ -35,24 +35,29 @@ public sealed class TreeSnapshotService
 		var outputProperties = options.OutputProperties is null
 			? null
 			: new HashSet<string>(options.OutputProperties, StringComparer.Ordinal);
+		var typeNames = options.TypeNames is null || options.TypeNames.Count == 0
+			? null
+			: new HashSet<string>(options.TypeNames, StringComparer.Ordinal);
 		var filtered = allNodes.Values
 			.Where(x => rootNode is null || IsSelfOrDescendant(x.Node, rootNode.Node.TargetId, allNodes))
 			.Where(x => options.IncludeHidden || IsVisible(x.Node))
+			.Where(x => typeNames is null || typeNames.Contains(x.Node.TypeName))
 			.Where(x => options.MaxDepth < 0 || x.Depth - rootDepth <= options.MaxDepth)
 			.OrderBy(x => x.SourceIndex)
 			.ToArray();
 		var truncated = filtered.Length > options.Limit;
 		var limited = filtered.Take(Math.Max(0, options.Limit)).ToArray();
 		var includedIds = new HashSet<string>(limited.Select(x => x.Node.TargetId), StringComparer.Ordinal);
+		var relationships = CreateProjectedRelationships(limited, allNodes, includedIds);
 		var flatNodes = limited
-			.Select(x => ToResultNode(x, includedIds, rootDepth, options.IncludePath, outputProperties, includeChildren: false))
+			.Select(x => ToResultNode(x, relationships, rootDepth, options.IncludePath, outputProperties, includeChildren: false))
 			.ToArray();
 
 		if (string.Equals(options.Shape, "nested", StringComparison.OrdinalIgnoreCase))
 		{
 			var nestedRoots = limited
-				.Where(x => x.Node.ParentId is null || !includedIds.Contains(x.Node.ParentId))
-				.Select(x => ToResultNode(x, includedIds, rootDepth, options.IncludePath, outputProperties, includeChildren: true, allNodes))
+				.Where(x => !relationships.ParentIds.TryGetValue(x.Node.TargetId, out var parentId) || parentId is null)
+				.Select(x => ToResultNode(x, relationships, rootDepth, options.IncludePath, outputProperties, includeChildren: true, allNodes))
 				.ToArray();
 
 			return new TreeSnapshotResult(
@@ -68,7 +73,7 @@ public sealed class TreeSnapshotService
 
 		return new TreeSnapshotResult(
 			"flat",
-			flatNodes.Where(x => x.ParentId is null || !includedIds.Contains(x.ParentId)).Select(x => x.TargetId).ToArray(),
+			flatNodes.Where(x => x.ParentId is null).Select(x => x.TargetId).ToArray(),
 			snapshot.Nodes.Count,
 			flatNodes.Length,
 			truncated,
@@ -79,32 +84,81 @@ public sealed class TreeSnapshotService
 
 	private static TreeNodeResult ToResultNode(
 		WorkingNode workingNode,
-		HashSet<string> includedIds,
+		ProjectedRelationships relationships,
 		int rootDepth,
 		bool includePath,
 		HashSet<string>? outputProperties,
 		bool includeChildren,
 		Dictionary<string, WorkingNode>? allNodes = null)
 	{
-		var childIds = workingNode.Node.ChildIds.Where(includedIds.Contains).ToArray();
+		var parentId = relationships.ParentIds.TryGetValue(workingNode.Node.TargetId, out var projectedParentId)
+			? projectedParentId
+			: null;
+		var childIds = relationships.ChildIds.TryGetValue(workingNode.Node.TargetId, out var projectedChildIds)
+			? projectedChildIds
+			: Array.Empty<string>();
 		var children = Array.Empty<TreeNodeResult>();
 		if (includeChildren && allNodes is not null)
 		{
 			children = childIds
-				.Select(x => ToResultNode(allNodes[x], includedIds, rootDepth, includePath, outputProperties, includeChildren: true, allNodes))
+				.Select(x => ToResultNode(allNodes[x], relationships, rootDepth, includePath, outputProperties, includeChildren: true, allNodes))
 				.ToArray();
 		}
 
 		return new TreeNodeResult(
 			workingNode.Node.TargetId,
 			workingNode.Node.TypeName,
-			workingNode.Node.ParentId,
+			parentId,
 			childIds,
 			Math.Max(0, workingNode.Depth - rootDepth),
 			workingNode.VisibleIndex,
 			includePath ? workingNode.Path : string.Empty,
 			NormalizeProperties(workingNode.Node.Properties, outputProperties),
 			children);
+	}
+
+	private static ProjectedRelationships CreateProjectedRelationships(
+		IReadOnlyList<WorkingNode> includedNodes,
+		Dictionary<string, WorkingNode> allNodes,
+		HashSet<string> includedIds)
+	{
+		var parentIds = new Dictionary<string, string?>(StringComparer.Ordinal);
+		var childIds = includedNodes.ToDictionary(
+			x => x.Node.TargetId,
+			_ => new List<string>(),
+			StringComparer.Ordinal);
+
+		foreach (var includedNode in includedNodes)
+		{
+			var parentId = FindNearestIncludedParentId(includedNode.Node, allNodes, includedIds);
+			parentIds[includedNode.Node.TargetId] = parentId;
+			if (parentId is not null && childIds.TryGetValue(parentId, out var children))
+				children.Add(includedNode.Node.TargetId);
+		}
+
+		return new ProjectedRelationships(
+			parentIds,
+			childIds.ToDictionary(
+				x => x.Key,
+				x => (IReadOnlyList<string>) x.Value.ToArray(),
+				StringComparer.Ordinal));
+	}
+
+	private static string? FindNearestIncludedParentId(
+		VisualTreeNodeDto node,
+		Dictionary<string, WorkingNode> allNodes,
+		HashSet<string> includedIds)
+	{
+		var parentId = node.ParentId;
+		while (parentId is not null && allNodes.TryGetValue(parentId, out var parent))
+		{
+			if (includedIds.Contains(parentId))
+				return parentId;
+
+			parentId = parent.Node.ParentId;
+		}
+
+		return null;
 	}
 
 	private static TreeSnapshotResult Empty(TreeSnapshotOptions options, VisualTreeSnapshot snapshot)
@@ -229,6 +283,10 @@ public sealed class TreeSnapshotService
 		public int VisibleIndex { get; set; }
 		public string Path { get; set; } = string.Empty;
 	}
+
+	private sealed record ProjectedRelationships(
+		IReadOnlyDictionary<string, string?> ParentIds,
+		IReadOnlyDictionary<string, IReadOnlyList<string>> ChildIds);
 }
 
 public sealed record TreeSnapshotOptions(
@@ -238,7 +296,8 @@ public sealed record TreeSnapshotOptions(
 	bool IncludeHidden,
 	string? RootTargetId = null,
 	bool IncludePath = true,
-	IReadOnlyList<string>? OutputProperties = null);
+	IReadOnlyList<string>? OutputProperties = null,
+	IReadOnlyList<string>? TypeNames = null);
 
 public sealed record TreeSnapshotResult(
 	string Shape,

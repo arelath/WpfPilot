@@ -1,10 +1,13 @@
 namespace WpfPilot.Cli.Tests;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using NUnit.Framework;
 using WpfPilot.Cli.Output;
+using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
 
 [TestFixture]
@@ -61,6 +64,56 @@ public sealed class ResponseEnvelopeTests
 	}
 
 	[Test]
+	public void JsonHidesNullAndEmptyPropertiesByDefault()
+	{
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"ping",
+			null,
+			new
+			{
+				emptyObject = new { },
+				emptyArray = Array.Empty<string>(),
+				emptyString = string.Empty,
+				value = "present",
+			});
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, CliOutputOptions.Json);
+
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.False(json.RootElement.TryGetProperty("target", out _));
+		Assert.False(json.RootElement.TryGetProperty("diagnostics", out _));
+		Assert.False(json.RootElement.GetProperty("data").TryGetProperty("emptyObject", out _));
+		Assert.False(json.RootElement.GetProperty("data").TryGetProperty("emptyArray", out _));
+		Assert.False(json.RootElement.GetProperty("data").TryGetProperty("emptyString", out _));
+		Assert.AreEqual("present", json.RootElement.GetProperty("data").GetProperty("value").GetString());
+	}
+
+	[Test]
+	public void JsonCanShowNullAndEmptyProperties()
+	{
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"ping",
+			null,
+			new
+			{
+				emptyObject = new { },
+				emptyArray = Array.Empty<string>(),
+				emptyString = string.Empty,
+			});
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("json", false, HideEmpty: false));
+
+		using var json = JsonDocument.Parse(output.ToString());
+		Assert.AreEqual(JsonValueKind.Null, json.RootElement.GetProperty("target").ValueKind);
+		Assert.AreEqual(0, json.RootElement.GetProperty("diagnostics").GetArrayLength());
+		Assert.AreEqual(0, json.RootElement.GetProperty("data").GetProperty("emptyObject").EnumerateObject().Count());
+		Assert.AreEqual(0, json.RootElement.GetProperty("data").GetProperty("emptyArray").GetArrayLength());
+		Assert.AreEqual(string.Empty, json.RootElement.GetProperty("data").GetProperty("emptyString").GetString());
+	}
+
+	[Test]
 	public void TextOutputWritesCompactSuccessLine()
 	{
 		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success("tree", null, new { nodeCount = 2 });
@@ -69,6 +122,64 @@ public sealed class ResponseEnvelopeTests
 		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
 
 		Assert.AreEqual($"OK tree{Environment.NewLine}", output.ToString());
+	}
+
+	[Test]
+	public void TextOutputWritesFlatTree()
+	{
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"tree",
+			null,
+			new TreeSnapshotResult(
+				"flat",
+				new[] { "root" },
+				2,
+				2,
+				false,
+				new[]
+				{
+					new TreeNodeResult("save", "Button", "root", Array.Empty<string>(), 1, 0, "/Window[0]/Button[0]", new Dictionary<string, object?> { ["Name"] = "Save", ["Text"] = "Save Button", ["IsVisible"] = true }, Array.Empty<TreeNodeResult>()),
+					new TreeNodeResult("root", "Window", null, new[] { "save" }, 0, 0, "/Window[0]", new Dictionary<string, object?> { ["Name"] = "Main", ["IsVisible"] = true }, Array.Empty<TreeNodeResult>()),
+				},
+				Array.Empty<TreeNodeResult>(),
+				new[] { "Name", "Text", "IsVisible" }));
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
+
+		var expected =
+			$"tree flat returned=2 total=2{Environment.NewLine}" +
+			$"- Window targetId=root path=\"/Window[0]\" IsVisible=true Name=\"Main\"{Environment.NewLine}" +
+			$"  - Button targetId=save path=\"/Window[0]/Button[0]\" IsVisible=true Name=\"Save\" Text=\"Save Button\"{Environment.NewLine}";
+		Assert.AreEqual(expected, output.ToString());
+	}
+
+	[Test]
+	public void TextOutputWritesNestedTree()
+	{
+		var child = new TreeNodeResult("open", "MenuItem", "file", Array.Empty<string>(), 2, 0, string.Empty, new Dictionary<string, object?> { ["Name"] = "Open" }, Array.Empty<TreeNodeResult>());
+		var root = new TreeNodeResult("file", "MenuItem", null, new[] { "open" }, 1, 0, string.Empty, new Dictionary<string, object?> { ["Name"] = "File" }, new[] { child });
+		var response = new CliResponseFactory(() => DateTimeOffset.UnixEpoch).Success(
+			"tree",
+			null,
+			new TreeSnapshotResult(
+				"nested",
+				new[] { "file" },
+				2,
+				2,
+				false,
+				Array.Empty<TreeNodeResult>(),
+				new[] { root },
+				new[] { "Name" }));
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("text", false));
+
+		var expected =
+			$"tree nested returned=2 total=2{Environment.NewLine}" +
+			$"- MenuItem targetId=file Name=\"File\"{Environment.NewLine}" +
+			$"  - MenuItem targetId=open Name=\"Open\"{Environment.NewLine}";
+		Assert.AreEqual(expected, output.ToString());
 	}
 
 	[Test]

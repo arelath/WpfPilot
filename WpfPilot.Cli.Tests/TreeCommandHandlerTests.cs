@@ -37,7 +37,7 @@ public sealed class TreeCommandHandlerTests
 		Assert.AreEqual(10000, session.LastCommand["TimeoutMs"]);
 		CollectionAssert.AreEquivalent(new[] { "Name", "Text", "IsVisible" }, (IReadOnlyList<string>) session.LastCommand["PropNames"]);
 
-		using var json = JsonDocument.Parse(output.ToString());
+		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
 		Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
 		Assert.AreEqual("tree", json.RootElement.GetProperty("command").GetString());
 		Assert.AreEqual(123, json.RootElement.GetProperty("target").GetProperty("pid").GetInt32());
@@ -64,7 +64,7 @@ public sealed class TreeCommandHandlerTests
 			.Invoke(Parse(definition.Root, "tree --pid 123 --root panel --max-depth 1 --props default --include-path"));
 
 		Assert.AreEqual(0, exitCode);
-		using var json = JsonDocument.Parse(output.ToString());
+		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
 		var data = json.RootElement.GetProperty("data");
 		Assert.AreEqual(new[] { "panel" }, ToStrings(data.GetProperty("rootIds")));
 		Assert.AreEqual(2, data.GetProperty("returnedCount").GetInt32());
@@ -86,7 +86,53 @@ public sealed class TreeCommandHandlerTests
 		Assert.AreEqual(0, noneExitCode);
 		CollectionAssert.AreEquivalent(new[] { "IsVisible" }, (IReadOnlyList<string>) noneSession.LastCommand!["PropNames"]);
 		using var noneJson = JsonDocument.Parse(noneOutput.ToString());
-		Assert.AreEqual(0, noneJson.RootElement.GetProperty("data").GetProperty("nodes")[0].GetProperty("properties").EnumerateObject().Count());
+		Assert.False(noneJson.RootElement.GetProperty("data").GetProperty("nodes")[0].TryGetProperty("properties", out _));
+	}
+
+	[Test]
+	public void TreeCanFilterByTypeNames()
+	{
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+
+		var exitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateSnapshot())),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --include-hidden --type-names Button,TextBlock"));
+
+		Assert.AreEqual(0, exitCode);
+		using var json = JsonDocument.Parse(output.ToString());
+		var nodes = json.RootElement.GetProperty("data").GetProperty("nodes").EnumerateArray().ToArray();
+		Assert.AreEqual(1, nodes.Length);
+		Assert.AreEqual("save", nodes[0].GetProperty("targetId").GetString());
+		Assert.AreEqual("Button", nodes[0].GetProperty("typeName").GetString());
+	}
+
+	[Test]
+	public void NestedTreeSerializesBeyondDefaultJsonDepth()
+	{
+		var definition = CliRootCommand.Create();
+		var output = new StringWriter();
+		var depth = 80;
+
+		var exitCode = new TreeCommandHandler(
+				definition.Options,
+				definition.TreeOptions,
+				sessionFactory: FakeSessionFactory.Returning(new FakeSession(CreateDeepSnapshot(depth))),
+				output: output,
+				responseFactory: new CliResponseFactory(() => DateTimeOffset.UnixEpoch))
+			.Invoke(Parse(definition.Root, "tree --pid 123 --shape nested --include-hidden --props Name"));
+
+		Assert.AreEqual(0, exitCode);
+		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
+		var node = json.RootElement.GetProperty("data").GetProperty("roots")[0];
+		for (var index = 1; index < depth; index++)
+			node = node.GetProperty("children")[0];
+
+		Assert.AreEqual($"node-{depth - 1}", node.GetProperty("targetId").GetString());
 	}
 
 	[Test]
@@ -154,6 +200,33 @@ public sealed class TreeCommandHandlerTests
 					}),
 			},
 			new[] { "Name", "Text", "IsVisible" },
+			new Dictionary<string, object?>());
+	}
+
+	private static VisualTreeSnapshot CreateDeepSnapshot(int depth)
+	{
+		var nodes = new List<VisualTreeNodeDto>();
+		for (var index = 0; index < depth; index++)
+		{
+			var targetId = $"node-{index}";
+			var parentId = index == 0 ? null : $"node-{index - 1}";
+			var childIds = index == depth - 1 ? Array.Empty<string>() : new[] { $"node-{index + 1}" };
+			nodes.Add(new VisualTreeNodeDto(
+				targetId,
+				"Panel",
+				parentId,
+				childIds,
+				new Dictionary<string, object?>
+				{
+					["Name"] = targetId,
+					["IsVisible"] = true,
+				}));
+		}
+
+		return new VisualTreeSnapshot(
+			new[] { "node-0" },
+			nodes,
+			new[] { "Name", "IsVisible" },
 			new Dictionary<string, object?>());
 	}
 

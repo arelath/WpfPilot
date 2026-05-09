@@ -36,7 +36,10 @@ public sealed class ProcessesCommandHandler : ICommandHandler
 
 		Output.Write(
 			ResponseFactory.Success("processes", null, response),
-			new CliOutputOptions(parseResult.GetValue(CommonOptions.Format), parseResult.GetValue(CommonOptions.Pretty)));
+			new CliOutputOptions(
+				parseResult.GetValue(CommonOptions.Format),
+				parseResult.GetValue(CommonOptions.Pretty),
+				parseResult.GetValue(CommonOptions.HideEmpty)));
 
 		return 0;
 	}

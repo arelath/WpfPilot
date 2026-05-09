@@ -62,7 +62,8 @@ public sealed class PackagingTests
 		using var json = JsonDocument.Parse(smoke.Stdout);
 		Assert.True(json.RootElement.GetProperty("ok").GetBoolean(), smoke.ToString());
 		Assert.AreEqual("processes", json.RootElement.GetProperty("command").GetString());
-		Assert.AreEqual(0, json.RootElement.GetProperty("data").GetProperty("processes").GetArrayLength());
+		Assert.AreEqual(0, json.RootElement.GetProperty("data").GetProperty("count").GetInt32());
+		Assert.False(json.RootElement.GetProperty("data").TryGetProperty("processes", out _));
 	}
 
 	private static string PublishCliArtifact()
