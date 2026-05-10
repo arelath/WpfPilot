@@ -29,6 +29,7 @@ internal static class PropNameDefaults
 		"HasContent",
 		"Height",
 		"HorizontalAlignment",
+		"IsChecked",
 		"IsEnabled",
 		"IsKeyboardFocused",
 		"IsMouseCaptured",
@@ -70,6 +71,6 @@ internal static class PropNameDefaults
 		"VerticalAlignment",
 		"Visibility",
 		"Width",
-		"WindowState",
+		"WindowState"
 	};
 }

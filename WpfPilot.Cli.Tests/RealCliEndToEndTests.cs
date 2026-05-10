@@ -233,6 +233,12 @@ public sealed class RealCliEndToEndTests
 			using var message = JsonDocument.Parse(FindFirstStreamMessageLine(lines, result));
 			AssertStreamMessage(streamKind, subscriptionId!, message.RootElement);
 
+			if (streamKind == "visual-tree-delta")
+			{
+				using var deltaMessage = JsonDocument.Parse(FindFirstDeltaStreamMessageLine(lines, result));
+				AssertDeltaStreamMessage(subscriptionId!, deltaMessage.RootElement);
+			}
+
 			using var stopped = JsonDocument.Parse(lines[^1]);
 			Assert.True(stopped.RootElement.GetProperty("ok").GetBoolean(), result.ToString());
 			Assert.AreEqual(subscriptionId, stopped.RootElement.GetProperty("data").GetProperty("subscriptionId").GetString());
@@ -500,7 +506,7 @@ public sealed class RealCliEndToEndTests
 		StringAssert.Contains(PipeId, data.GetProperty("pipeName").GetString());
 		Assert.False(data.GetProperty("isBusy").GetBoolean());
 		Assert.False(data.GetProperty("isSending").GetBoolean());
-		Assert.AreEqual(0, data.GetProperty("activeSubscriptions").GetArrayLength());
+		Assert.AreEqual(0, GetArrayLengthOrZero(data, "activeSubscriptions"));
 		Assert.AreEqual("waiting-for-client-or-command", data.GetProperty("idleMode").GetString());
 		Assert.GreaterOrEqual(data.GetProperty("totalCommandsHandled").GetInt32(), minimumCommandsHandled);
 	}
@@ -541,6 +547,23 @@ public sealed class RealCliEndToEndTests
 		return string.Empty;
 	}
 
+	private static string FindFirstDeltaStreamMessageLine(IReadOnlyList<string> lines, CliRunResult result)
+	{
+		foreach (var line in lines.Skip(1))
+		{
+			using var json = JsonDocument.Parse(line);
+			if (!json.RootElement.GetProperty("data").TryGetProperty("message", out var message))
+				continue;
+
+			var payload = message.GetProperty("data");
+			if (payload.TryGetProperty("isDelta", out var isDelta) && isDelta.GetBoolean())
+				return line;
+		}
+
+		Assert.Fail($"No visual-tree-delta message was written.{Environment.NewLine}{result}");
+		return string.Empty;
+	}
+
 	private static void AssertStreamMessage(string streamKind, string subscriptionId, JsonElement root)
 	{
 		Assert.True(root.GetProperty("ok").GetBoolean());
@@ -574,6 +597,27 @@ public sealed class RealCliEndToEndTests
 				Assert.Fail($"Unhandled stream kind: {streamKind}");
 				break;
 		}
+	}
+
+	private static void AssertDeltaStreamMessage(string subscriptionId, JsonElement root)
+	{
+		Assert.True(root.GetProperty("ok").GetBoolean());
+		Assert.AreEqual("stream visual-tree-delta", root.GetProperty("command").GetString());
+
+		var data = root.GetProperty("data");
+		Assert.AreEqual("visual-tree-delta", data.GetProperty("streamKind").GetString());
+		var message = data.GetProperty("message");
+		Assert.AreEqual(subscriptionId, message.GetProperty("subscriptionId").GetString());
+		Assert.AreEqual("visual-tree-delta", message.GetProperty("kind").GetString());
+		Assert.GreaterOrEqual(message.GetProperty("sequence").GetInt64(), 2);
+
+		var payload = message.GetProperty("data");
+		Assert.True(payload.GetProperty("isDelta").GetBoolean());
+		Assert.True(payload.TryGetProperty("hasChanges", out _));
+		var metadata = payload.GetProperty("metadata");
+		Assert.GreaterOrEqual(metadata.GetProperty("addedCount").GetInt32(), 0);
+		Assert.GreaterOrEqual(metadata.GetProperty("changedCount").GetInt32(), 0);
+		Assert.GreaterOrEqual(metadata.GetProperty("removedCount").GetInt32(), 0);
 	}
 
 	private static JsonDocument AssertSingleJson(CliRunResult result)
@@ -742,7 +786,14 @@ public sealed class RealCliEndToEndTests
 		var data = json.RootElement.GetProperty("data");
 		return !data.GetProperty("isBusy").GetBoolean() &&
 			!data.GetProperty("isSending").GetBoolean() &&
-			data.GetProperty("activeSubscriptions").GetArrayLength() == 0;
+			GetArrayLengthOrZero(data, "activeSubscriptions") == 0;
+	}
+
+	private static int GetArrayLengthOrZero(JsonElement value, string propertyName)
+	{
+		return value.TryGetProperty(propertyName, out var property) ?
+			property.GetArrayLength() :
+			0;
 	}
 
 	private static bool ContainsOption(IReadOnlyList<string> args, string optionName)
