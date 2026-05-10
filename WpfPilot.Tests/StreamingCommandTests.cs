@@ -142,7 +142,7 @@ public sealed class StreamingCommandTests
 		using var writer = new StreamWriter(stream);
 
 		var tasks = Enumerable.Range(0, 50)
-			.Select(i => Task.Run(() => writeLock.TryWrite(writer, new StreamMessage("subscription", "event-log", i, DateTimeOffset.UtcNow, new { Index = i }))))
+			.Select(i => Task.Run(() => writeLock.TryWrite(writer, new StreamMessage("subscription", "event-log", i, new { Index = i }))))
 			.ToArray();
 
 		await Task.WhenAll(tasks);
@@ -193,7 +193,11 @@ public sealed class StreamingCommandTests
 		dynamic started = MessagePacker.Unpack(await ReadLineWithTimeout(reader));
 		Assert.AreEqual("started", started.Status.ToString());
 		var subscriptionId = started.SubscriptionId.ToString();
-		await WaitUntil(() => session.ActiveSubscriptions.Count == 1);
+		await WaitUntil(() =>
+		{
+			var subscriptions = session.ActiveSubscriptions;
+			return subscriptions.Count == 1 && subscriptions[0].Completion is not null;
+		});
 		Assert.IsNotNull(session.ActiveSubscriptions[0].Completion);
 
 		dynamic message = MessagePacker.Unpack(await ReadLineWithTimeout(reader));

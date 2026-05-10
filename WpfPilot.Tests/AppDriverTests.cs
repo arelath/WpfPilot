@@ -28,32 +28,32 @@ public sealed class AppDriverTests : AppTestBase
 	public void TestLaunchOptions()
 	{
 		var appDriverLaunch = AppDriver.Launch(ExePath);
-		Assert.IsNotNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
-		appDriverLaunch.Dispose();
-		WaitUntil(() => Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault() == null);
-		Assert.IsNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
+		AssertProcessIsRunning(appDriverLaunch.Process);
+		DisposeAndWaitForExit(appDriverLaunch);
 
 		var appDriverLaunchWithArgs = AppDriver.Launch(ExePath, args: @"/debugmode /logpath c:\temp");
-		Assert.IsNotNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
-		appDriverLaunchWithArgs.Dispose();
-		WaitUntil(() => Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault() == null);
-		Assert.IsNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
+		AssertProcessIsRunning(appDriverLaunchWithArgs.Process);
+		DisposeAndWaitForExit(appDriverLaunchWithArgs);
 
 		var processStartInfo1 = new ProcessStartInfo(ExePath);
 		var process1 = Process.Start(processStartInfo1);
 		var appDriverAttachById = AppDriver.AttachTo(process1!.Id);
-		Assert.IsNotNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
-		appDriverAttachById.Dispose();
-		WaitUntil(() => Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault() == null);
-		Assert.IsNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
+		AssertProcessIsRunning(process1);
+		DisposeAndWaitForExit(appDriverAttachById);
 
+		WaitUntil(() => Process.GetProcessesByName("WpfPilot.ExampleApp").Length == 0);
 		var processStartInfo2 = new ProcessStartInfo(ExePath);
 		var process2 = Process.Start(processStartInfo2);
 		var appDriverAttachByName = AppDriver.AttachTo(process2!.ProcessName);
-		Assert.IsNotNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
-		appDriverAttachByName.Dispose();
-		WaitUntil(() => Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault() == null);
-		Assert.IsNull(Process.GetProcessesByName("WpfPilot.ExampleApp").FirstOrDefault());
+		Assert.AreEqual(process2.Id, appDriverAttachByName.Process.Id);
+		DisposeAndWaitForExit(appDriverAttachByName);
+	}
+
+	[Test]
+	public void TestLaunchDuringSplashScreenStartup()
+	{
+		using var appDriver = AppDriver.Launch(ExePath, "--splash-screen --splash-screen-delay-ms 5000");
+		Assert.DoesNotThrow(() => appDriver.GetElement(x => x["Name"] == "HelloWorldButton", timeoutMs: 10_000));
 	}
 
 	[Test]
@@ -158,6 +158,32 @@ public sealed class AppDriverTests : AppTestBase
 		var stopwatch = Stopwatch.StartNew();
 		while (!condition() && stopwatch.ElapsedMilliseconds < timeoutMs)
 			Task.Delay(100).GetAwaiter().GetResult();
+	}
+
+	private static void DisposeAndWaitForExit(AppDriver appDriver)
+	{
+		var process = appDriver.Process;
+		appDriver.Dispose();
+		WaitUntil(() => HasExited(process));
+		Assert.True(HasExited(process), $"Expected process {process.Id} to exit.");
+	}
+
+	private static void AssertProcessIsRunning(Process process)
+	{
+		Assert.False(HasExited(process), $"Expected process {process.Id} to be running.");
+	}
+
+	private static bool HasExited(Process process)
+	{
+		try
+		{
+			process.Refresh();
+			return process.HasExited;
+		}
+		catch (InvalidOperationException)
+		{
+			return true;
+		}
 	}
 
 	public string ExePath { get; private set; } = "";

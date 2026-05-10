@@ -69,6 +69,9 @@ public sealed class PackagingTests
 	private static string PublishCliArtifact()
 	{
 		var root = FindRepoRoot();
+		var outputRoot = Path.Combine(TestContext.CurrentContext.WorkDirectory, "packaging", Guid.NewGuid().ToString("N"));
+		var buildOutputRoot = EnsureTrailingDirectorySeparator(Path.Combine(outputRoot, "build"));
+		var artifactRoot = Path.Combine(outputRoot, "publish");
 		var result = RunProcess(
 			"dotnet",
 			root,
@@ -76,12 +79,19 @@ public sealed class PackagingTests
 			Path.Combine(root, "WpfPilot.Cli", "WpfPilot.Cli.csproj"),
 			"--configuration",
 			"Release",
-			"--no-restore");
+			"--no-restore",
+			"--output",
+			artifactRoot,
+			$"-p:OutputPath={buildOutputRoot}");
 
 		Assert.AreEqual(0, result.ExitCode, result.ToString());
-		var artifactRoot = Path.Combine(root, "artifacts", "WpfPilot.Cli", "Release");
 		Assert.True(Directory.Exists(artifactRoot), $"Publish output directory was not created: {artifactRoot}");
 		return artifactRoot;
+	}
+
+	private static string EnsureTrailingDirectorySeparator(string path)
+	{
+		return path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? path : path + Path.DirectorySeparatorChar;
 	}
 
 	private static ProcessResult RunProcess(string fileName, string workingDirectory, params string[] args)

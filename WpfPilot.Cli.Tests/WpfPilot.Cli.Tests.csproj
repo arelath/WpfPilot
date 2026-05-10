@@ -5,6 +5,7 @@
     <RootNamespace>WpfPilot.Cli.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <OutputPath>$(MSBuildThisFileDirectory)\bin\$(Configuration)\</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>

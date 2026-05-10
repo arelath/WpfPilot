@@ -6,12 +6,13 @@ using System.Text.Json;
 using NUnit.Framework;
 
 [TestFixture]
+[NonParallelizable]
 public sealed class NoOpCommandHandlerTests
 {
 	[Test]
 	public void AppAttachingCommandsRequireExactlyOneTargetSelector()
 	{
-		var result = RunProgram("ping --pid 123 --process Example");
+		var result = RunProgram("ping --pid 123 --process Example --format json");
 
 		Assert.AreEqual(1, result.ExitCode);
 		using var json = JsonDocument.Parse(result.Output);

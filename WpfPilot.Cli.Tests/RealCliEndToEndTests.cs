@@ -27,14 +27,8 @@ public sealed class RealCliEndToEndTests
 		if (ExampleAppPath is null)
 			Assert.Ignore("Could not find WpfPilot.ExampleApp.exe. Build WpfPilot.ExampleApp for x86 Release net8.0-windows to run real CLI tests.");
 
-		App = Process.Start(new ProcessStartInfo(ExampleAppPath)
-		{
-			WorkingDirectory = Path.GetDirectoryName(ExampleAppPath)!,
-			UseShellExecute = true,
-		});
-		Assert.IsNotNull(App);
-		WaitForMainWindow(App!);
-		PipeId = $"real-cli-{App!.Id}-{Guid.NewGuid():N}";
+		App = StartExampleApp(waitForMainWindow: true);
+		PipeId = NewPipeId("real-cli", App!);
 	}
 
 	[TearDown]
@@ -103,6 +97,25 @@ public sealed class RealCliEndToEndTests
 		}
 
 		AssertPipeIdle(minimumCommandsHandled: 10);
+		AssertTargetSurvived();
+	}
+
+	[Test]
+	public void PingCanAttachWhileExampleAppSplashScreenIsShowing()
+	{
+		StopProcess(App);
+		App = StartExampleApp(waitForMainWindow: false, "--splash-screen", "--splash-screen-delay-ms", "5000");
+		PipeId = NewPipeId("real-cli-splash", App!);
+
+		using (var ping = AssertSingleJson(RunCli("ping", "--timeout-ms", "5000")))
+		{
+			var target = ping.RootElement.GetProperty("target");
+			Assert.AreEqual(App!.Id, target.GetProperty("pid").GetInt32());
+		}
+
+		using (var wait = AssertSingleJson(RunCliNoInject("wait", "--name", "HelloWorldButton", "--visible", "--interval-ms", "100", "--timeout-ms", "10000")))
+			AssertWaitMatched(wait);
+
 		AssertTargetSurvived();
 	}
 
@@ -547,7 +560,7 @@ public sealed class RealCliEndToEndTests
 			case "visual-tree-delta":
 				Assert.False(payload.GetProperty("isDelta").GetBoolean());
 				Assert.Greater(payload.GetProperty("snapshot").GetProperty("nodes").GetArrayLength(), 0);
-				Assert.Greater(payload.GetProperty("snapshot").GetProperty("rootIds").GetArrayLength(), 0);
+				Assert.False(payload.GetProperty("snapshot").TryGetProperty("rootIds", out _));
 				break;
 			case "screenshot":
 				Assert.AreEqual("png", payload.GetProperty("format").GetString());
@@ -735,6 +748,29 @@ public sealed class RealCliEndToEndTests
 	private static bool ContainsOption(IReadOnlyList<string> args, string optionName)
 	{
 		return args.Any(arg => string.Equals(arg, optionName, StringComparison.OrdinalIgnoreCase));
+	}
+
+	private Process StartExampleApp(bool waitForMainWindow, params string[] args)
+	{
+		var processStartInfo = new ProcessStartInfo(ExampleAppPath!)
+		{
+			WorkingDirectory = Path.GetDirectoryName(ExampleAppPath!)!,
+			UseShellExecute = true,
+			Arguments = string.Join(" ", args),
+		};
+
+		var process = Process.Start(processStartInfo);
+		Assert.IsNotNull(process);
+
+		if (waitForMainWindow)
+			WaitForMainWindow(process!);
+
+		return process!;
+	}
+
+	private static string NewPipeId(string prefix, Process process)
+	{
+		return $"{prefix}-{process.Id}-{Guid.NewGuid():N}";
 	}
 
 	private static string? ResolveExampleAppPath()

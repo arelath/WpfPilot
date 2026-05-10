@@ -24,7 +24,7 @@ public sealed class RepresentativeExampleAppJsonTests
 			json =>
 			{
 				Assert.AreEqual("tree", json.RootElement.GetProperty("command").GetString());
-				Assert.AreEqual("root", json.RootElement.GetProperty("data").GetProperty("rootIds")[0].GetString());
+				Assert.False(json.RootElement.GetProperty("data").TryGetProperty("rootIds", out _));
 			});
 
 		AssertCommandJson(

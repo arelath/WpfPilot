@@ -45,6 +45,8 @@ public sealed class TreeCommandHandlerTests
 		Assert.AreEqual(2, json.RootElement.GetProperty("data").GetProperty("returnedCount").GetInt32());
 		Assert.AreEqual("root", json.RootElement.GetProperty("data").GetProperty("nodes")[0].GetProperty("targetId").GetString());
 		Assert.AreEqual("Main", json.RootElement.GetProperty("data").GetProperty("nodes")[0].GetProperty("properties").GetProperty("Name").GetString());
+		Assert.False(json.RootElement.GetProperty("data").GetProperty("nodes")[0].TryGetProperty("depth", out _));
+		Assert.False(json.RootElement.GetProperty("data").GetProperty("nodes")[0].TryGetProperty("index", out _));
 		Assert.False(json.RootElement.GetProperty("data").GetProperty("nodes")[0].TryGetProperty("path", out var path) && !string.IsNullOrEmpty(path.GetString()));
 	}
 
@@ -67,7 +69,7 @@ public sealed class TreeCommandHandlerTests
 		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
 		Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
 		Assert.AreEqual(3, json.RootElement.GetProperty("data").GetProperty("nodeCount").GetInt32());
-		Assert.AreEqual("root", json.RootElement.GetProperty("data").GetProperty("rootIds")[0].GetString());
+		Assert.False(json.RootElement.GetProperty("data").TryGetProperty("rootIds", out _));
 		Assert.AreEqual("save", json.RootElement.GetProperty("data").GetProperty("nodes")[2].GetProperty("targetId").GetString());
 		CollectionAssert.AreEquivalent(new[] { "Name", "IsVisible" }, (IReadOnlyList<string>) session.LastCommand!["PropNames"]);
 	}
@@ -90,10 +92,11 @@ public sealed class TreeCommandHandlerTests
 		Assert.AreEqual(0, exitCode);
 		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
 		var data = json.RootElement.GetProperty("data");
-		Assert.AreEqual(new[] { "panel" }, ToStrings(data.GetProperty("rootIds")));
+		Assert.False(data.TryGetProperty("rootIds", out _));
 		Assert.AreEqual(2, data.GetProperty("returnedCount").GetInt32());
 		Assert.AreEqual("panel", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
-		Assert.AreEqual(0, data.GetProperty("nodes")[0].GetProperty("depth").GetInt32());
+		Assert.False(data.GetProperty("nodes")[0].TryGetProperty("depth", out _));
+		Assert.False(data.GetProperty("nodes")[0].TryGetProperty("index", out _));
 		Assert.AreEqual("/Window[0]/StackPanel[0]", data.GetProperty("nodes")[0].GetProperty("path").GetString());
 		Assert.True(data.GetProperty("nodes")[0].GetProperty("properties").TryGetProperty("IsVisible", out _));
 
@@ -131,7 +134,7 @@ public sealed class TreeCommandHandlerTests
 		Assert.AreEqual(0, exitCode);
 		using var json = JsonDocument.Parse(output.ToString(), new JsonDocumentOptions { MaxDepth = 1_024 });
 		var data = json.RootElement.GetProperty("data");
-		Assert.AreEqual(new[] { "66667777" }, ToStrings(data.GetProperty("rootIds")));
+		Assert.False(data.TryGetProperty("rootIds", out _));
 		Assert.AreEqual("66667777", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
 	}
 
@@ -330,15 +333,6 @@ public sealed class TreeCommandHandlerTests
 				},
 			},
 		};
-	}
-
-	private static IReadOnlyList<string> ToStrings(JsonElement array)
-	{
-		var result = new List<string>();
-		foreach (var value in array.EnumerateArray())
-			result.Add(value.GetString()!);
-
-		return result;
 	}
 
 	private sealed class FakeSessionFactory : ICliAppSessionFactory

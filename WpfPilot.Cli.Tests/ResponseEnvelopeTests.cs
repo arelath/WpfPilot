@@ -139,10 +139,33 @@ public sealed class ResponseEnvelopeTests
 
 		using var json = JsonDocument.Parse(output.ToString());
 		var data = json.RootElement.GetProperty("data");
-		Assert.AreEqual("66667777", data.GetProperty("rootIds")[0].GetString());
+		Assert.False(data.TryGetProperty("rootIds", out _));
 		Assert.AreEqual("66667777", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
 		Assert.AreEqual("ffff0000", data.GetProperty("nodes")[0].GetProperty("childIds")[0].GetString());
 		Assert.AreEqual("66667777", data.GetProperty("nodes")[1].GetProperty("parentId").GetString());
+		Assert.False(data.GetProperty("nodes")[0].TryGetProperty("depth", out _));
+		Assert.False(data.GetProperty("nodes")[0].TryGetProperty("index", out _));
+	}
+
+	[Test]
+	public void JsonOutputPrunesRootIdsFromDynamicPayloads()
+	{
+		var response = new CliResponseFactory().Success(
+			"tree",
+			null,
+			new
+			{
+				rootIds = new[] { "root" },
+				nodes = new[] { new { targetId = "root" } },
+			});
+		var output = new StringWriter();
+
+		new CliOutput(output).Write(response, new CliOutputOptions("json", false, HideEmpty: false, UseShortIds: false));
+
+		using var json = JsonDocument.Parse(output.ToString());
+		var data = json.RootElement.GetProperty("data");
+		Assert.False(data.TryGetProperty("rootIds", out _));
+		Assert.AreEqual("root", data.GetProperty("nodes")[0].GetProperty("targetId").GetString());
 	}
 
 	[Test]

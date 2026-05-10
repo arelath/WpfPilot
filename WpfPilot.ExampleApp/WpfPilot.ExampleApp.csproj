@@ -20,4 +20,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CSharp" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\logo.png" Link="SplashScreen.png" />
+  </ItemGroup>
 </Project>

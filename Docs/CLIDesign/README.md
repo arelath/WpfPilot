@@ -237,7 +237,7 @@ code details rather than stack traces; unexpected process-level failures may
 still be reported by the host runtime.
 
 `--use-short-ids` defaults to `true`. When enabled, GUID `targetId`, `parentId`,
-`childIds`, and `rootIds` values are printed as the last 8 characters of the
+and `childIds` values are printed as the last 8 characters of the
 GUID. Targeted commands such as `node`, `props`, `selectors`, `screenshot`,
 `stream screenshot`, and action commands resolve those 8-character suffixes back
 to the full target-side ID before sending a payload command. Use
@@ -569,7 +569,6 @@ Expected response:
     "framework": "dotnet"
   },
   "data": {
-    "rootIds": ["7d9c8b9d-7e9f-4dc7-8f1c-4f0e6f7e1000"],
     "nodeCount": 3,
     "shape": "flat",
     "properties": ["Name", "Text", "Content"],
@@ -579,8 +578,6 @@ Expected response:
         "typeName": "AppRoots",
         "parentId": null,
         "childIds": ["53e4c0c4-5c57-4b1f-b6c6-cc067e5c2000"],
-        "depth": 0,
-        "index": 0,
         "path": "AppRoots[0]",
         "properties": {}
       },
@@ -589,8 +586,6 @@ Expected response:
         "typeName": "MainWindow",
         "parentId": "7d9c8b9d-7e9f-4dc7-8f1c-4f0e6f7e1000",
         "childIds": ["6f0cc4c7-c9bd-45a3-9f0f-10d553a43000"],
-        "depth": 1,
-        "index": 0,
         "path": "AppRoots[0]/MainWindow[0]",
         "properties": {
           "Name": "",
@@ -602,8 +597,6 @@ Expected response:
         "typeName": "Button",
         "parentId": "53e4c0c4-5c57-4b1f-b6c6-cc067e5c2000",
         "childIds": [],
-        "depth": 2,
-        "index": 0,
         "path": "AppRoots[0]/MainWindow[0]/Button[0]",
         "properties": {
           "Name": "HelloWorldButton",
@@ -719,7 +712,6 @@ Expected response:
       "typeName": "Button",
       "parentId": "53e4c0c4-5c57-4b1f-b6c6-cc067e5c2000",
       "childIds": [],
-      "depth": 3,
       "path": "AppRoots[0]/MainWindow[0]/Grid[0]/Button[0]",
       "properties": {
         "Name": "HelloWorldButton",

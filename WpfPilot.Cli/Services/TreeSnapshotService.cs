@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Serialization;
 using WpfPilot.Interop;
 
 public sealed class TreeSnapshotService
@@ -301,6 +302,7 @@ public sealed record TreeSnapshotOptions(
 
 public sealed record TreeSnapshotResult(
 	string Shape,
+	[property: JsonIgnore]
 	IReadOnlyList<string> RootIds,
 	int NodeCount,
 	int ReturnedCount,
@@ -314,7 +316,9 @@ public sealed record TreeNodeResult(
 	string TypeName,
 	string? ParentId,
 	IReadOnlyList<string> ChildIds,
+	[property: JsonIgnore]
 	int Depth,
+	[property: JsonIgnore]
 	int Index,
 	string Path,
 	IReadOnlyDictionary<string, object?> Properties,

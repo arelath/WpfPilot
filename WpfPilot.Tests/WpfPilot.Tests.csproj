@@ -4,6 +4,7 @@
     <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <TestTfmsInParallel>false</TestTfmsInParallel>
     <Platforms>x86;x64</Platforms>
   </PropertyGroup>
 
