@@ -7,11 +7,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 public sealed class WaitCommandHandler : CommandHandlerBase
@@ -56,7 +56,7 @@ public sealed class WaitCommandHandler : CommandHandlerBase
 		if (commandOptions.MatchCount < 1)
 			return WriteError(parseResult, "wait", new CliError("invalid-arguments", "`--match-count` must be one or greater.", commandOptions));
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "wait", () =>
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			var stopwatch = Stopwatch.StartNew();
@@ -94,31 +94,12 @@ public sealed class WaitCommandHandler : CommandHandlerBase
 				return WriteError(parseResult, "wait", new CliError("no-match", "No visual tree nodes matched before the wait timed out.", commandOptions), session.Target);
 
 			return WriteSuccess(parseResult, "wait", session.Target, timeoutData);
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "wait", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "wait", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "wait", new CliError("command-timeout", ex.Message, commandOptions));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "wait", new CliError("target-exited", ex.Message, commandOptions));
-		}
+		}, commandOptions);
 	}
 
 	private TreeSnapshotResult FetchTree(ICliAppSession session, int timeoutMs, IReadOnlyList<string> propertyNames)
 	{
-		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
-		command["AsSnapshot"] = true;
-		command["PropNames"] = propertyNames;
-		command["TimeoutMs"] = timeoutMs;
+		var command = new GetVisualTreeCommandRequest(propertyNames, AsSnapshot: true, TimeoutMs: timeoutMs).ToDictionary();
 		object? response = session.Send(command, timeoutMs);
 		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");

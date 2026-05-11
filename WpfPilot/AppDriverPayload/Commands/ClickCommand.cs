@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using WpfPilot.AppDriverPayload;
+using WpfPilot.Contracts;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Helpers;
@@ -20,18 +21,19 @@ internal static class ClickCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
+		var request = CommandValueReader.Read<ClickCommandRequest>(command.Value);
+		var targetIdString = request.TargetId;
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
 		var target = TreeItem.GetTarget(appRoot, targetId);
 		if (target is null)
 		{
-			command.Respond(new { Value = "StaleElement" });
+			command.Respond(StandardIpcResponse.StaleElement());
 			return;
 		}
 
-		var mouseButtonString = CommandValueReader.GetRequiredString(command.Value, "MouseButton");
+		var mouseButtonString = request.MouseButton;
 		if (mouseButtonString != "Right" && mouseButtonString != "Left")
 			throw new ArgumentException($"Invalid MouseButton `{mouseButtonString}`. Expected `Left` or `Right`.");
 
@@ -72,7 +74,7 @@ internal static class ClickCommand
 			}
 		}
 
-		command.Respond(new { Success = true });
+		command.Respond(StandardIpcResponse.Succeeded());
 	}
 
 	private static void DoClick(RoutedEvent routedEvent, UIElement source, MouseButton mouseButton, IReadOnlyList<UIElement> targets)

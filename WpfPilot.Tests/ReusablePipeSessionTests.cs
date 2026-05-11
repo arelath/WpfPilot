@@ -2,12 +2,14 @@ namespace WpfPilot.Tests;
 
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload;
 using WpfPilot.Interop;
+using WpfPilot.Tests.TestUtility;
 
 [TestFixture]
 public sealed class ReusablePipeSessionTests : AppTestBase
@@ -16,9 +18,10 @@ public sealed class ReusablePipeSessionTests : AppTestBase
 	public override void Setup()
 	{
 		base.Setup();
-		ExePath = $"../../../../../WpfPilot.ExampleApp/bin/x86/Release/net8.0-windows/WpfPilot.ExampleApp.exe";
-		ExePath = System.IO.Path.GetFullPath(ExePath);
-		Assert.True(System.IO.File.Exists(ExePath), $"Could not find ExampleApp at {ExePath}. Ensure the project has been compiled.");
+		ExePath = $"../../../../../WpfPilot.ExampleApp/bin/x86/Debug/{CurrentFramework.GetVersion()}/WpfPilot.ExampleApp.exe";
+		ExePath = Path.GetFullPath(ExePath);
+		if (!Environment.Is64BitProcess)
+			Assert.True(File.Exists(ExePath), $"Could not find ExampleApp at {ExePath}. Ensure the project has been compiled for Platform=x86.");
 	}
 
 	[SetUp]
@@ -111,14 +114,19 @@ public sealed class ReusablePipeSessionTests : AppTestBase
 	}
 
 	[Test]
+	[Platform(Include = "32-Bit")]
 	public void ReusableInjectionCanServeSequentialCliStyleConnections()
 	{
-		var process = Process.Start(new ProcessStartInfo(ExePath));
+		Assert.False(Environment.Is64BitProcess, "This test must run as x86 so the testhost, WpfPilot payload, injector, and target app all have the same bitness.");
+		Assert.That(Injector.ResolveInjectorExe("x86", TestContext.CurrentContext.TestDirectory), Does.Contain($"{Path.DirectorySeparatorChar}x86{Path.DirectorySeparatorChar}"));
+
+		var process = Process.Start(CreateX86StartInfo());
 		Assert.IsNotNull(process);
 
 		var pipeName = $"wpfpilot-reusable-test-{process!.Id}-{Guid.NewGuid()}";
 		var options = new AppDriverOptions
 		{
+			DllRootDirectory = TestContext.CurrentContext.TestDirectory,
 			OwnsProcess = false,
 			PayloadStartupArguments = "mode=ReusableCli",
 			PipeName = pipeName,
@@ -149,6 +157,29 @@ public sealed class ReusablePipeSessionTests : AppTestBase
 				process.WaitForExit();
 			}
 		}
+	}
+
+	private ProcessStartInfo CreateX86StartInfo()
+	{
+		var startInfo = new ProcessStartInfo(ExePath);
+		var x86DotnetRoot = GetX86DotnetRoot();
+		if (x86DotnetRoot is not null)
+		{
+			startInfo.Environment["DOTNET_ROOT"] = x86DotnetRoot;
+			startInfo.Environment["DOTNET_ROOT_X86"] = x86DotnetRoot;
+			startInfo.Environment["DOTNET_ROOT(x86)"] = x86DotnetRoot;
+		}
+
+		return startInfo;
+	}
+
+	private static string? GetX86DotnetRoot()
+	{
+		var root = Environment.GetEnvironmentVariable("DOTNET_ROOT_X86") ??
+			Environment.GetEnvironmentVariable("DOTNET_ROOT(x86)") ??
+			@"C:\Program Files (x86)\dotnet\";
+
+		return Directory.Exists(root) ? root : null;
 	}
 
 	private string ExePath { get; set; } = string.Empty;

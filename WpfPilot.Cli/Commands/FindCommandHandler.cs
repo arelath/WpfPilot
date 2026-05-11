@@ -5,11 +5,11 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 public sealed class FindCommandHandler : CommandHandlerBase
@@ -50,14 +50,11 @@ public sealed class FindCommandHandler : CommandHandlerBase
 			return WriteError(parseResult, "find", new CliError("invalid-arguments", ex.Message));
 		}
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "find", () =>
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
-			var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
 			var propertyNames = GetPropertyNames(findOptions);
-			command["AsSnapshot"] = true;
-			command["PropNames"] = propertyNames;
-			command["TimeoutMs"] = attachOptions.TimeoutMs;
+			var command = new GetVisualTreeCommandRequest(propertyNames, AsSnapshot: true, TimeoutMs: attachOptions.TimeoutMs).ToDictionary();
 			object? response = session.Send(command, attachOptions.TimeoutMs);
 
 			if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
@@ -69,23 +66,7 @@ public sealed class FindCommandHandler : CommandHandlerBase
 				return WriteError(parseResult, "find", new CliError("no-match", "No visual tree nodes matched the requested filters.", commandOptions), session.Target);
 
 			return WriteSuccess(parseResult, "find", session.Target, data);
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "find", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "find", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "find", new CliError("command-timeout", ex.Message, commandOptions));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "find", new CliError("target-exited", ex.Message, commandOptions));
-		}
+		}, commandOptions);
 	}
 
 	private FindSnapshotOptions CreateFindOptions(ParseResult parseResult)

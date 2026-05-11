@@ -6,10 +6,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Linq.Expressions;
-using System.Reflection;
-using Aq.ExpressionJsonSerializer;
-using Newtonsoft.Json;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility;
 
@@ -56,7 +52,7 @@ internal static class ArgsMapper
 		if (expressionJson is not string expressionJsonString)
 			throw new ArgumentException($"Eval.ExpressionJson must be a string.\nReceived: {Log.CreateLogString(expressionJson)}\nType: {expressionJson?.GetType()}");
 
-		var expression = JsonConvert.DeserializeObject<LambdaExpression>(expressionJsonString, Settings);
+		var expression = ExpressionPayloadSerializer.Instance.Deserialize(expressionJsonString);
 
 		return expression.Compile();
 	}
@@ -96,11 +92,4 @@ internal static class ArgsMapper
 		value = null;
 		return false;
 	}
-
-	private static readonly JsonSerializerSettings Settings = new()
-	{
-		ContractResolver = new RobustContractResolver(),
-		ConstructorHandling = ConstructorHandling.AllowNonPublicDefaultConstructor,
-		Converters = { new ExpressionJsonConverter(Assembly.GetExecutingAssembly()) }
-	};
 }

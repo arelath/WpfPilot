@@ -5,11 +5,11 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 public sealed class TreeCommandHandler : CommandHandlerBase
@@ -63,13 +63,10 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 			propertySelection.OutputProperties,
 			treeOptions.TypeNames);
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "tree", () =>
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
-			var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
-			command["AsSnapshot"] = true;
-			command["PropNames"] = propertyNames;
-			command["TimeoutMs"] = attachOptions.TimeoutMs;
+			var command = new GetVisualTreeCommandRequest(propertyNames, AsSnapshot: true, TimeoutMs: attachOptions.TimeoutMs).ToDictionary();
 			object? response = session.Send(command, attachOptions.TimeoutMs);
 
 			if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
@@ -89,23 +86,7 @@ public sealed class TreeCommandHandler : CommandHandlerBase
 
 			var data = TreeSnapshotService.Shape(snapshot, treeOptions);
 			return WriteSuccess(parseResult, "tree", session.Target, data);
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "tree", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "tree", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "tree", new CliError("command-timeout", ex.Message, commandOptions));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "tree", new CliError("target-exited", ex.Message, commandOptions));
-		}
+		}, commandOptions);
 	}
 
 	private TreeSnapshotOptions CreateTreeOptions(ParseResult parseResult, IReadOnlyList<string> outputProperties)

@@ -29,10 +29,12 @@ public sealed class ReusablePipeServerTests
 		var secondCommand = await secondTask;
 		secondCommand!.Value.Respond(new { Value = "two" });
 		var secondResponse = await secondResponseTask;
+		dynamic firstValue = firstCommand.Value.Value;
+		dynamic secondValue = secondCommand.Value.Value;
 
-		Assert.AreEqual("First", firstCommand.Value.Value.Kind.ToString());
+		Assert.AreEqual("First", firstValue.Kind.ToString());
 		Assert.AreEqual("one", firstResponse.Value.ToString());
-		Assert.AreEqual("Second", secondCommand.Value.Value.Kind.ToString());
+		Assert.AreEqual("Second", secondValue.Kind.ToString());
 		Assert.AreEqual("two", secondResponse.Value.ToString());
 	}
 

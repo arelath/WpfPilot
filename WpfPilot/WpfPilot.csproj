@@ -1,17 +1,25 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
   <PropertyGroup>
-    <TargetFrameworks>net5.0-windows;netcoreapp3.1;net452</TargetFrameworks>
+    <TargetFrameworks>net5.0-windows;netcoreapp3.1;net461</TargetFrameworks>
     <RootNamespace>WpfPilot</RootNamespace>
     <UseWpf>true</UseWpf>
     <UseWindowsForms>true</UseWindowsForms>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <Platforms>AnyCPU</Platforms>
+    <Platforms>AnyCPU;x86;x64</Platforms>
     <NoWarn>NU5100;CS1570;CS1587;CS1591</NoWarn>
     <VersionPrefix>3.0.2</VersionPrefix>
   </PropertyGroup>
 
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Platform)' != 'x86' and '$(Platform)' != 'x64'">
     <OutputPath>$(MSBuildThisFileDirectory)\bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Platform)' == 'x86' or '$(Platform)' == 'x64'">
+    <OutputPath>$(MSBuildThisFileDirectory)\bin\$(Platform)\$(Configuration)\</OutputPath>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
     <DocumentationFile>$(OutputPath)\WpfPilot.xml</DocumentationFile>
@@ -34,6 +42,7 @@
     <PackageReference Include="Lib.Harmony" />
     <PackageReference Include="Microsoft.CSharp" />
     <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Serialize.Linq" />
     <PackageReference Include="System.ValueTuple" />
     <Content Include="contentFiles\**">
       <Pack>True</Pack>

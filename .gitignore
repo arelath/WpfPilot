@@ -34,3 +34,6 @@ _ReSharper*/
 # Designer
 FAML.Designer.settings
 .nuke/build.schema.json
+MegaContext-files.txt
+MegaContext.txt
+.context

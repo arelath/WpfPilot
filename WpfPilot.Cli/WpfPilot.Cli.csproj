@@ -17,14 +17,14 @@
   </ItemGroup>
 
   <Target Name="BuildWpfPilotCliPayloads">
-    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net452" />
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net461" />
     <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=netcoreapp3.1" />
     <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net5.0-windows" />
   </Target>
 
   <Target Name="CopyWpfPilotCliPayloads" AfterTargets="Build" DependsOnTargets="BuildWpfPilotCliPayloads">
     <ItemGroup>
-      <_WpfPilotPayloadNetFramework Include="..\WpfPilot\bin\$(Configuration)\net452\*.*" />
+      <_WpfPilotPayloadNetFramework Include="..\WpfPilot\bin\$(Configuration)\net461\*.*" />
       <_WpfPilotPayloadNetCoreApp Include="..\WpfPilot\bin\$(Configuration)\netcoreapp3.1\*.*" />
       <_WpfPilotPayloadDotNet Include="..\WpfPilot\bin\$(Configuration)\net5.0-windows\*.*" />
     </ItemGroup>
@@ -36,7 +36,7 @@
 
   <Target Name="CopyWpfPilotCliPayloadsToPublish" AfterTargets="Publish" DependsOnTargets="BuildWpfPilotCliPayloads">
     <ItemGroup>
-      <_WpfPilotPublishPayloadNetFramework Include="..\WpfPilot\bin\$(Configuration)\net452\*.*" />
+      <_WpfPilotPublishPayloadNetFramework Include="..\WpfPilot\bin\$(Configuration)\net461\*.*" />
       <_WpfPilotPublishPayloadNetCoreApp Include="..\WpfPilot\bin\$(Configuration)\netcoreapp3.1\*.*" />
       <_WpfPilotPublishPayloadDotNet Include="..\WpfPilot\bin\$(Configuration)\net5.0-windows\*.*" />
     </ItemGroup>

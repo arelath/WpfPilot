@@ -6,45 +6,47 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 internal static class ThreadUtility
 {
-	public static UIThreadRunResult RunOnUIThread(Func<object, Task> action)
+	public static UIThreadRunResult RunOnUIThread(Action<object> action)
 	{
-		var presentationSources = new List<PresentationSource>();
-		foreach (PresentationSource? presentationSource in PresentationSource.CurrentSources)
+		_ = action ?? throw new ArgumentNullException(nameof(action));
+
+		foreach (var target in FindApplicationRoots())
 		{
-			if (presentationSource == null)
-				continue;
-			presentationSources.Add(presentationSource);
+			if (target.Dispatcher.CheckAccess())
+				action(target.Roots);
+			else
+				target.Dispatcher.Invoke(() => action(target.Roots));
+
+			return UIThreadRunResult.Finished;
 		}
 
-		foreach (var presentationSource in presentationSources)
+		return UIThreadRunResult.Unable;
+	}
+
+	public static async Task<UIThreadRunResult> RunOnUIThreadAsync(Func<object, Task> action)
+	{
+		_ = action ?? throw new ArgumentNullException(nameof(action));
+
+		foreach (var target in FindApplicationRoots())
 		{
-			var rootVisual = presentationSource.RunInDispatcher(() => presentationSource.RootVisual);
-
-			object rootObject = rootVisual;
-			if (Application.Current is not null && Application.Current.Dispatcher == presentationSource.Dispatcher)
-				rootObject = Application.Current;
-
-			if (rootObject is null)
-				continue;
-
-			var dispatcher = (rootObject as DispatcherObject)?.Dispatcher ?? presentationSource.Dispatcher;
-			if (dispatcher != null && rootObject is Application app)
+			if (target.Dispatcher.CheckAccess())
 			{
-				var roots = presentationSources.Where(p => p != presentationSource).Select(x => x.RootVisual).ToList();
-				var appRoot = new AppRoots(app, roots);
-				var result = dispatcher.InvokeAsync(async () => { await action(appRoot); });
-
-				// WARN: This does NOT guarantee that the async action has completed, merely that it has run up to the first await.
-				// Once the first await is hit, the dispatcher will return to the main loop and continue processing messages, and the remainder of the async
-				// work will run later.
-				result.GetAwaiter().GetResult();
-
+				await action(target.Roots);
 				return UIThreadRunResult.Finished;
 			}
+
+			var actionTask = await target.Dispatcher
+				.InvokeAsync(() => action(target.Roots))
+				.Task
+				.ConfigureAwait(false);
+
+			await actionTask.ConfigureAwait(false);
+			return UIThreadRunResult.Finished;
 		}
 
 		return UIThreadRunResult.Unable;
@@ -56,14 +58,19 @@ internal static class ThreadUtility
 
 		Thread thread = new Thread(() =>
 		{
-			try
+			_ = RunAsync();
+
+			async Task RunAsync()
 			{
-				var result = func().GetAwaiter().GetResult();
-				tcs.SetResult(result);
-			}
-			catch (Exception ex)
-			{
-				tcs.SetException(ex);
+				try
+				{
+					var result = await func().ConfigureAwait(false);
+					tcs.SetResult(result);
+				}
+				catch (Exception ex)
+				{
+					tcs.SetException(ex);
+				}
 			}
 		});
 
@@ -72,6 +79,47 @@ internal static class ThreadUtility
 		thread.Start();
 
 		return tcs.Task;
+	}
+
+	private static IReadOnlyList<PresentationSource> GetPresentationSources()
+	{
+		var presentationSources = new List<PresentationSource>();
+		foreach (PresentationSource? presentationSource in PresentationSource.CurrentSources)
+		{
+			if (presentationSource == null)
+				continue;
+			presentationSources.Add(presentationSource);
+		}
+
+		return presentationSources;
+	}
+
+	private static IEnumerable<UIThreadTarget> FindApplicationRoots()
+	{
+		var presentationSources = GetPresentationSources();
+		foreach (var presentationSource in presentationSources)
+		{
+			var rootVisual = presentationSource.RunInDispatcher(() => presentationSource.RootVisual);
+
+			object? rootObject = rootVisual;
+			if (Application.Current is not null && Application.Current.Dispatcher == presentationSource.Dispatcher)
+				rootObject = Application.Current;
+
+			if (rootObject is null)
+				continue;
+
+			var dispatcher = (rootObject as DispatcherObject)?.Dispatcher ?? presentationSource.Dispatcher;
+			if (dispatcher is null || rootObject is not Application app)
+				continue;
+
+			var roots = presentationSources
+				.Where(p => p != presentationSource)
+				.Select(x => x.RunInDispatcher(() => x.RootVisual))
+				.OfType<Visual>()
+				.ToList();
+
+			yield return new UIThreadTarget(dispatcher, new AppRoots(app, roots));
+		}
 	}
 
 	private static T RunInDispatcher<T>(this DispatcherObject? dispatcherObject, Func<T> action, DispatcherPriority priority = DispatcherPriority.Normal)
@@ -91,5 +139,17 @@ internal static class ThreadUtility
 		Unable,
 		Finished,
 		Pending, // Could occur when `ShowDialog` is invoked.
+	}
+
+	private sealed class UIThreadTarget
+	{
+		public UIThreadTarget(Dispatcher dispatcher, AppRoots roots)
+		{
+			Dispatcher = dispatcher;
+			Roots = roots;
+		}
+
+		public Dispatcher Dispatcher { get; }
+		public AppRoots Roots { get; }
 	}
 }

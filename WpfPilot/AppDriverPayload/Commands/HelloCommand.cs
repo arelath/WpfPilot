@@ -1,6 +1,7 @@
 namespace WpfPilot.AppDriverPayload.Commands;
 
 using System.Reflection;
+using WpfPilot.Contracts;
 using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class HelloCommand
@@ -9,13 +10,11 @@ internal static class HelloCommand
 
 	public static void Process(Command command, string pipeName, bool isReusable)
 	{
-		command.Respond(new
-		{
+		command.Respond(new HelloCommandResponse(
 			ProtocolVersion,
-			PayloadVersion = typeof(HelloCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ??
+			typeof(HelloCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ??
 				typeof(HelloCommand).Assembly.GetName().Version?.ToString(),
-			PipeName = pipeName,
-			IsReusable = isReusable,
-		});
+			pipeName,
+			isReusable));
 	}
 }

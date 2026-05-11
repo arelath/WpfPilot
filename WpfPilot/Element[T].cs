@@ -7,7 +7,7 @@ using System.Linq.Expressions;
 using System.Runtime.Serialization;
 using System.Threading.Tasks;
 using System.Windows;
-using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 
@@ -84,20 +84,16 @@ public class Element<T> : Element
 	/// <inheritdoc />
 	public new T Invoke<TInput, TOutput>(Expression<Func<TInput, TOutput>> code, out TOutput? result, int timeoutMs = 10_000)
 	{
-		var response = Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs
-		}, timeoutMs);
+		var response = Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs);
 
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		if (responseValue is string s)
 		{
-			if (s == "UnserializableResult")
+			if (s == ProtocolConstants.Statuses.UnserializableResult)
 				throw new SerializationException($"{nameof(Invoke)} result is not serializable.");
-			if (s == "PendingResult")
+			if (s == ProtocolConstants.Statuses.PendingResult)
 				throw new TimeoutException($"{nameof(Invoke)} timeout.");
 		}
 
@@ -114,20 +110,16 @@ public class Element<T> : Element
 	/// <inheritdoc />
 	public new T InvokeAsync<TInput, TOutput>(Expression<Func<TInput, Task<TOutput>>> code, out TOutput result, int timeoutMs = 10_000)
 	{
-		var response = Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs
-		}, timeoutMs);
+		var response = Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs);
 
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		if (responseValue is string s)
 		{
-			if (s == "UnserializableResult")
+			if (s == ProtocolConstants.Statuses.UnserializableResult)
 				throw new SerializationException($"{nameof(Invoke)} result is not serializable.");
-			if (s == "PendingResult")
+			if (s == ProtocolConstants.Statuses.PendingResult)
 				throw new TimeoutException($"{nameof(Invoke)} timeout.");
 		}
 

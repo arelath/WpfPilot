@@ -3,10 +3,10 @@ namespace WpfPilot.Cli.Commands;
 using System;
 using System.CommandLine;
 using System.IO;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 
 public sealed class PingCommandHandler : CommandHandlerBase
 {
@@ -29,28 +29,12 @@ public sealed class PingCommandHandler : CommandHandlerBase
 		var attachOptions = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 		var commandOptions = new PingCommandOptions(selector, attachOptions.TimeoutMs, attachOptions.AllowInject, attachOptions.PipeId);
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "ping", () =>
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
-			var data = session.Send(CliAppSession.CreateCommand(nameof(PingCommand)), attachOptions.TimeoutMs);
+			var data = session.Send(new PingCommandRequest(attachOptions.TimeoutMs).ToDictionary(), attachOptions.TimeoutMs);
 			return WriteSuccess(parseResult, "ping", session.Target, data);
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "ping", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "ping", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "ping", new CliError("command-timeout", ex.Message, commandOptions));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "ping", new CliError("target-exited", ex.Message, commandOptions));
-		}
+		}, commandOptions);
 	}
 
 	private TargetResolver TargetResolver { get; }

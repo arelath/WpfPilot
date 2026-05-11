@@ -5,11 +5,11 @@ using System.CommandLine;
 using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 
 public sealed class InvokeCommandHandler : CommandHandlerBase
 {
@@ -28,54 +28,21 @@ public sealed class InvokeCommandHandler : CommandHandlerBase
 		if (string.IsNullOrWhiteSpace(operation) && string.IsNullOrWhiteSpace(code))
 			return WriteError(parseResult, "invoke", new CliError("invalid-arguments", "`--operation` or `--code` is required."));
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "invoke", () =>
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), !string.IsNullOrWhiteSpace(code)));
 			var codePayload = string.IsNullOrWhiteSpace(code) ? null : ParseCodePayload(code!);
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
 			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, InvokeOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
-			var command = CliAppSession.CreateCommand(string.IsNullOrWhiteSpace(code) ? nameof(KnownOperationCommand) : nameof(InvokeCommand));
-			command["TargetId"] = target.TargetId;
-			if (string.IsNullOrWhiteSpace(code))
-				command["Operation"] = operation!;
-			else
-				command["Code"] = codePayload!;
-
-			command["TimeoutMs"] = attach.TimeoutMs;
+			var command = string.IsNullOrWhiteSpace(code) ?
+				new KnownOperationCommandRequest(target.TargetId, operation!, attach.TimeoutMs).ToDictionary() :
+				new InvokeCommandRequest(target.TargetId, codePayload!, attach.TimeoutMs).ToDictionary();
 			var result = session.Send(command, attach.TimeoutMs);
 			var after = parseResult.GetValue(CommonOptions.After) ?? "none";
 			var afterSnapshot = ActionSupport.CreateAfterSnapshot(session, attach.TimeoutMs, after, target.TargetId);
 			return WriteSuccess(parseResult, "invoke", session.Target, new ActionCommandResult("invoke", target, result, after, afterSnapshot));
-		}
-		catch (ArgumentException ex)
-		{
-			return WriteError(parseResult, "invoke", new CliError("invalid-arguments", ex.Message));
-		}
-		catch (ActionGateException ex)
-		{
-			return WriteError(parseResult, "invoke", new CliError(ex.Code, ex.Message));
-		}
-		catch (ElementResolutionException ex)
-		{
-			return WriteError(parseResult, "invoke", new CliError(ex.Code, ex.Message, ex.Candidates));
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "invoke", new CliError(ex.Code, ex.Message));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "invoke", new CliError(ex.Code, ex.Message));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "invoke", new CliError("command-timeout", ex.Message));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "invoke", new CliError("target-exited", ex.Message));
-		}
+		}, mapArgumentException: true);
 	}
 
 	private static JObject ParseCodePayload(string code)

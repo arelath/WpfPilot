@@ -3,7 +3,6 @@ namespace WpfPilot.AppDriverPayload.Streaming;
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility.Tree;
@@ -33,7 +32,6 @@ internal sealed class ScreenshotStreamSubscription : StreamSubscription
 			var treeService = new TreeService(new HashSet<string>());
 			treeService.Construct(rootObject, null, omitChildren: false);
 			base64Screenshot = ScreenshotCommand.CaptureBase64Screenshot(TargetId, Format, treeService.RootTreeItem);
-			return Task.FromResult(true);
 		});
 
 		if (result == ThreadUtility.UIThreadRunResult.Unable)

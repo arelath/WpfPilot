@@ -3,7 +3,6 @@ namespace WpfPilot.AppDriverPayload.Streaming;
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility.Tree;
@@ -32,7 +31,6 @@ internal sealed class VisualTreeStreamSubscription : StreamSubscription
 			using var treeService = new TreeService(PropertyNames);
 			treeService.Construct(rootObject, null, omitChildren: false);
 			snapshot = VisualTreeSnapshot.FromNodes(treeService.AllNodes, PropertyNames);
-			return Task.FromResult(true);
 		});
 
 		if (result == ThreadUtility.UIThreadRunResult.Unable)

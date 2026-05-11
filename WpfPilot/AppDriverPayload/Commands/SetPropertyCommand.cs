@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.SelectionHighlight;
@@ -15,23 +16,24 @@ internal static class SetPropertyCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
+		var request = CommandValueReader.Read<SetPropertyCommandRequest>(command.Value);
+		var targetIdString = request.TargetId;
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		var arg = CommandValueReader.GetValue(command.Value, "PropertyValue") ?? throw new ArgumentNullException($"Missing PropertyValue property.");
-		var propertyName = CommandValueReader.GetRequiredString(command.Value, "PropertyName");
+		var arg = request.PropertyValue ?? throw new ArgumentNullException($"Missing PropertyValue property.");
+		var propertyName = request.PropertyName;
 		var target = TreeItem.GetTarget(appRoot, targetId);
 		if (target is null)
 		{
-			command.Respond(new { Value = "StaleElement" });
+			command.Respond(StandardIpcResponse.StaleElement());
 			return;
 		}
 
 		// Deserialize the property.
 		arg = ArgsMapper.MapSingle(arg);
-		if (arg is Delegate) // Invoke unwrapped `Eval` function.
-			arg = arg.DynamicInvoke(target);
+		if (arg is Delegate getPropertyValue) // Invoke unwrapped `Eval` function.
+			arg = getPropertyValue.DynamicInvoke(target);
 
 		// Invoke the property.
 		PropertyInfo? property = target.GetType().GetProperty(propertyName);
@@ -48,7 +50,7 @@ internal static class SetPropertyCommand
 
 		property.SetValue(target, arg, null);
 
-		command.Respond(new { Success = true });
+		command.Respond(StandardIpcResponse.Succeeded());
 	}
 
 	private static object? ConvertFromString(Type targetType, string valueString)

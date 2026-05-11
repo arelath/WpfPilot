@@ -4,11 +4,11 @@ using System;
 using System.CommandLine;
 using System.IO;
 using System.Text.Json;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 
 public sealed class SetCommandHandler : CommandHandlerBase
 {
@@ -27,50 +27,18 @@ public sealed class SetCommandHandler : CommandHandlerBase
 		if (string.IsNullOrWhiteSpace(property))
 			return WriteError(parseResult, "set", new CliError("invalid-arguments", "`--property` is required."));
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "set", () =>
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
 			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, SetOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
-			var command = CliAppSession.CreateCommand(nameof(SetPropertyCommand));
-			command["TargetId"] = target.TargetId;
-			command["PropertyName"] = property;
-			command["PropertyValue"] = ParseScalarValue(value);
-			command["TimeoutMs"] = attach.TimeoutMs;
+			var command = new SetPropertyCommandRequest(target.TargetId, property!, ParseScalarValue(value), attach.TimeoutMs).ToDictionary();
 			var result = session.Send(command, attach.TimeoutMs);
 			var after = parseResult.GetValue(CommonOptions.After) ?? "none";
 			var afterSnapshot = ActionSupport.CreateAfterSnapshot(session, attach.TimeoutMs, after, target.TargetId);
 			return WriteSuccess(parseResult, "set", session.Target, new ActionCommandResult("set", target, result, after, afterSnapshot));
-		}
-		catch (ArgumentException ex)
-		{
-			return WriteError(parseResult, "set", new CliError("invalid-arguments", ex.Message));
-		}
-		catch (ActionGateException ex)
-		{
-			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message));
-		}
-		catch (ElementResolutionException ex)
-		{
-			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message, ex.Candidates));
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "set", new CliError(ex.Code, ex.Message));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "set", new CliError("command-timeout", ex.Message));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "set", new CliError("target-exited", ex.Message));
-		}
+		}, mapArgumentException: true);
 	}
 
 	private static object ParseScalarValue(string? value)

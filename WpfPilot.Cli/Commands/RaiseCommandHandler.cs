@@ -3,11 +3,11 @@ namespace WpfPilot.Cli.Commands;
 using System;
 using System.CommandLine;
 using System.IO;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 
 public sealed class RaiseCommandHandler : CommandHandlerBase
 {
@@ -25,49 +25,18 @@ public sealed class RaiseCommandHandler : CommandHandlerBase
 		if (string.IsNullOrWhiteSpace(eventName))
 			return WriteError(parseResult, "raise", new CliError("invalid-arguments", "`--event` is required."));
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "raise", () =>
 		{
 			new ActionGate().EnsureAllowed(new ActionGateOptions(parseResult.GetValue(CommonOptions.AllowActions), parseResult.GetValue(CommonOptions.AllowArbitraryInvoke), false));
 			var attach = CliAttachOptions.FromParseResult(parseResult, CommonOptions);
 			using var session = SessionFactory.Attach(GetTargetSelector(parseResult), attach, TargetResolver);
 			var target = ActionSupport.ResolveRequiredTarget(session, attach.TimeoutMs, parseResult, RaiseOptions.Selector, parseResult.GetValue(CommonOptions.UseShortIds));
-			var command = CliAppSession.CreateCommand(nameof(KnownRoutedEventCommand));
-			command["TargetId"] = target.TargetId;
-			command["EventName"] = eventName;
-			command["TimeoutMs"] = attach.TimeoutMs;
+			var command = new KnownRoutedEventCommandRequest(target.TargetId, eventName!, attach.TimeoutMs).ToDictionary();
 			var result = session.Send(command, attach.TimeoutMs);
 			var after = parseResult.GetValue(CommonOptions.After) ?? "none";
 			var afterSnapshot = ActionSupport.CreateAfterSnapshot(session, attach.TimeoutMs, after, target.TargetId);
 			return WriteSuccess(parseResult, "raise", session.Target, new ActionCommandResult("raise", target, result, after, afterSnapshot));
-		}
-		catch (ArgumentException ex)
-		{
-			return WriteError(parseResult, "raise", new CliError("invalid-arguments", ex.Message));
-		}
-		catch (ActionGateException ex)
-		{
-			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message));
-		}
-		catch (ElementResolutionException ex)
-		{
-			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message, ex.Candidates));
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "raise", new CliError(ex.Code, ex.Message));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "raise", new CliError("command-timeout", ex.Message));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "raise", new CliError("target-exited", ex.Message));
-		}
+		}, mapArgumentException: true);
 	}
 
 	private CliRaiseOptions RaiseOptions { get; }

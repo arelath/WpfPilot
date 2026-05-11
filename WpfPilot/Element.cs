@@ -12,8 +12,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Newtonsoft.Json;
 using WpfPilot.AppDriverPayload;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Assert;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 
@@ -137,12 +137,7 @@ public class Element
 		Invoke<UIElement>(element => element.Focus());
 
 		Expression<Action<UIElement>> code = _ => KeyboardInput.Type(text);
-		var response = Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			Code = Eval.SerializeCode(code),
-			TargetId,
-		});
+		var response = Channel.GetResponse(new InvokeCommandRequest(TargetId, Eval.SerializeCode(code)));
 
 		OnAction();
 		return this;
@@ -166,12 +161,9 @@ public class Element
 		dynamic? previousResponse = null;
 		while (Environment.TickCount - start < 5000)
 		{
-			dynamic? GetResponse() => Channel.GetResponse(new
-			{
-				Kind = nameof(ScreenshotCommand),
-				Format = Path.GetExtension(fileOutputPath).Replace(".", ""), // "png", "jpg", etc.
-				TargetId,
-			});
+			dynamic? GetResponse() => Channel.GetResponse(new ScreenshotCommandRequest(
+				Path.GetExtension(fileOutputPath).Replace(".", ""), // "png", "jpg", etc.
+				TargetId));
 			var response = RetryIfStale(GetResponse);
 
 			if (previousResponse != null && previousResponse!.Base64Screenshot == response!.Base64Screenshot)
@@ -212,12 +204,7 @@ public class Element
 		dynamic? previousResponse = null;
 		while (Environment.TickCount - start < 5000)
 		{
-			dynamic? GetResponse() => Channel.GetResponse(new
-			{
-				Kind = nameof(ScreenshotCommand),
-				Format = format.ToString().ToLowerInvariant(),
-				TargetId,
-			});
+			dynamic? GetResponse() => Channel.GetResponse(new ScreenshotCommandRequest(format.ToString().ToLowerInvariant(), TargetId));
 			var response = RetryIfStale(GetResponse);
 
 			if (previousResponse != null && previousResponse!.Base64Screenshot == response!.Base64Screenshot)
@@ -256,12 +243,7 @@ public class Element
 		where TInput : UIElement
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(RaiseEventCommand),
-			TargetId,
-			GetRoutedEventArgs = Eval.SerializeCode(code),
-		});
+		dynamic? GetResponse() => Channel.GetResponse(new RaiseEventCommandRequest(TargetId, Eval.SerializeCode(code)));
 		RetryIfStale(GetResponse);
 
 		OnAction();
@@ -295,15 +277,11 @@ public class Element
 	public TOutput Invoke<TInput, TOutput>(Expression<Func<TInput, TOutput>> code, int timeoutMs = 10_000)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs
-		}, timeoutMs: timeoutMs);
+		dynamic? GetResponse() => Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs: timeoutMs);
 		var response = RetryIfStaleInvoke(GetResponse, throwOnUnserializable: true, nameof(Invoke));
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		var result = (TOutput) responseValue;
 
 		OnAction();
@@ -336,15 +314,11 @@ public class Element
 	public virtual Element Invoke<TInput, TOutput>(Expression<Func<TInput, TOutput>> code, out TOutput result, int timeoutMs = 10_000)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs,
-		}, timeoutMs: timeoutMs);
+		dynamic? GetResponse() => Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs: timeoutMs);
 		var response = RetryIfStaleInvoke(GetResponse, throwOnUnserializable: true, nameof(Invoke));
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		result = (TOutput) responseValue;
 
 		OnAction();
@@ -366,13 +340,9 @@ public class Element
 	public virtual Element Invoke<TInput>(Expression<Action<TInput>> code, int timeoutMs = 10_000)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs,
-		}, timeoutMs: timeoutMs);
+		dynamic? GetResponse() => Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs: timeoutMs);
 		RetryIfStaleInvoke(GetResponse, throwOnUnserializable: false, nameof(Invoke));
 
 		OnAction();
@@ -407,15 +377,11 @@ public class Element
 	public TOutput InvokeAsync<TInput, TOutput>(Expression<Func<TInput, Task<TOutput>>> code, int timeoutMs = 10_000)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs,
-		}, timeoutMs: timeoutMs);
+		dynamic? GetResponse() => Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs: timeoutMs);
 		var response = RetryIfStaleInvoke(GetResponse, throwOnUnserializable: true, nameof(InvokeAsync));
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		var result = (TOutput) responseValue;
 
 		OnAction();
@@ -449,15 +415,11 @@ public class Element
 	public virtual Element InvokeAsync<TInput, TOutput>(Expression<Func<TInput, Task<TOutput>>> code, out TOutput result, int timeoutMs = 10_000)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs,
-		}, timeoutMs: timeoutMs);
+		dynamic? GetResponse() => Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs: timeoutMs);
 		var response = RetryIfStaleInvoke(GetResponse, throwOnUnserializable: true, nameof(InvokeAsync));
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		result = (TOutput) responseValue;
 
 		OnAction();
@@ -480,13 +442,9 @@ public class Element
 	public virtual Element InvokeAsync<TInput>(Expression<Func<TInput, Task>> code, int timeoutMs = 10_000)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(InvokeCommand),
-			TargetId,
-			Code = Eval.SerializeCode(code),
-			TimeoutMs = timeoutMs,
-		}, timeoutMs: timeoutMs);
+		dynamic? GetResponse() => Channel.GetResponse(
+			new InvokeCommandRequest(TargetId, Eval.SerializeCode(code), timeoutMs),
+			timeoutMs: timeoutMs);
 		var response = RetryIfStaleInvoke(GetResponse, throwOnUnserializable: false, nameof(InvokeAsync));
 
 		OnAction();
@@ -501,17 +459,14 @@ public class Element
 	public virtual Element SetProperty(string propertyName, object? value)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(SetPropertyCommand),
+		dynamic? GetResponse() => Channel.GetResponse(new SetPropertyCommandRequest(
 			TargetId,
-			PropertyName = propertyName,
-			PropertyValue = value switch
+			propertyName,
+			value switch
 			{
 				Primitive p => WrappedArg<object>.Wrap(p.V),
 				_ => WrappedArg<object>.Wrap(value),
-			}
-		});
+			}));
 		RetryIfStale(GetResponse);
 
 		OnAction();
@@ -526,13 +481,7 @@ public class Element
 	public virtual Element SetProperty<TInput, TOutput>(string propertyName, Expression<Func<TInput, TOutput>> getValue)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(SetPropertyCommand),
-			TargetId,
-			PropertyName = propertyName,
-			PropertyValue = Eval.SerializeCode(getValue),
-		});
+		dynamic? GetResponse() => Channel.GetResponse(new SetPropertyCommandRequest(TargetId, propertyName, Eval.SerializeCode(getValue)));
 		RetryIfStale(GetResponse);
 
 		OnAction();
@@ -619,12 +568,7 @@ public class Element
 	private Element DoClick(string mouseButton)
 	{
 		TryFixStaleElementIfNecessary();
-		dynamic? GetResponse() => Channel.GetResponse(new
-		{
-			Kind = nameof(ClickCommand),
-			TargetId,
-			MouseButton = mouseButton,
-		});
+		dynamic? GetResponse() => Channel.GetResponse(new ClickCommandRequest(TargetId, mouseButton));
 		RetryIfStale(GetResponse);
 
 		OnAction();
@@ -634,16 +578,16 @@ public class Element
 	private dynamic? RetryIfStale(Func<dynamic?> getResponse)
 	{
 		var response = getResponse();
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 
-		if (responseValue is string s1 && s1 == "StaleElement")
+		if (responseValue is string s1 && s1 == ProtocolConstants.Statuses.StaleElement)
 		{
 			TryFixStaleElement(this);
 			response = getResponse();
 		}
 
-		responseValue = PropInfo.GetPropertyValue(response, "Value");
-		if (responseValue is string s2 && s2 == "StaleElement")
+		responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
+		if (responseValue is string s2 && s2 == ProtocolConstants.Statuses.StaleElement)
 			throw new InvalidOperationException("Element is no longer in the Visual Tree.");
 
 		return response;
@@ -652,25 +596,25 @@ public class Element
 	private dynamic? RetryIfStaleInvoke(Func<dynamic?> getResponse, bool throwOnUnserializable, string caller)
 	{
 		var response = getResponse();
-		var responseValue = PropInfo.GetPropertyValue(response, "Value") as string;
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value) as string;
 
-		if (responseValue == "PendingResult")
+		if (responseValue == ProtocolConstants.Statuses.PendingResult)
 			throw new TimeoutException($"{caller} timeout.");
-		if (throwOnUnserializable && responseValue == "UnserializableResult")
+		if (throwOnUnserializable && responseValue == ProtocolConstants.Statuses.UnserializableResult)
 			throw new SerializationException($"Unserializable {caller} result received.");
 
 		// Try again on stale element.
-		if (responseValue == "StaleElement")
+		if (responseValue == ProtocolConstants.Statuses.StaleElement)
 		{
 			TryFixStaleElement(this);
 
 			response = getResponse();
-			responseValue = PropInfo.GetPropertyValue(response, "Value") as string;
-			if (responseValue == "PendingResult")
+			responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value) as string;
+			if (responseValue == ProtocolConstants.Statuses.PendingResult)
 				throw new TimeoutException($"{caller} timeout.");
-			if (throwOnUnserializable && responseValue == "UnserializableResult")
+			if (throwOnUnserializable && responseValue == ProtocolConstants.Statuses.UnserializableResult)
 				throw new SerializationException($"Unserializable {caller} result received.");
-			if (responseValue == "StaleElement")
+			if (responseValue == ProtocolConstants.Statuses.StaleElement)
 				throw new InvalidOperationException("Element is no longer in the Visual Tree.");
 		}
 

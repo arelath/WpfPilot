@@ -5,10 +5,16 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 
 internal static class CommandValueReader
 {
+	public static T Read<T>(object commandValue)
+	{
+		return MessagePacker.ConvertTo<T>(commandValue);
+	}
+
 	public static object? GetValue(object commandValue, string name)
 	{
 		_ = name ?? throw new ArgumentNullException(nameof(name));

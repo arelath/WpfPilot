@@ -8,6 +8,7 @@ using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using WpfPilot.Contracts;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility;
 using static WpfPilot.Utility.Retry;
@@ -121,22 +122,30 @@ internal sealed class NamedPipeClient : IDisposable
 
 	private static bool TryGetError(object response, out string error)
 	{
-		if (TryGetDictionaryValue(response, "Error", out var value) && value is not null)
+		if (TryGetDictionaryValue(response, ProtocolConstants.Properties.Error, out var value) && value is not null)
 		{
 			error = value.ToString() ?? string.Empty;
 			return true;
 		}
 
-		if (response is JObject jObject && jObject.TryGetValue("Error", StringComparison.Ordinal, out var token))
+		if (response is JObject jObject && jObject.TryGetValue(ProtocolConstants.Properties.Error, StringComparison.Ordinal, out var token))
 		{
-			error = token?.ToString() ?? string.Empty;
-			return true;
+			var tokenValue = token is JValue jValue ? jValue.Value : token;
+			if (tokenValue is not null)
+			{
+				error = tokenValue.ToString() ?? string.Empty;
+				return true;
+			}
 		}
 
-		if (PropInfo.HasProperty(response, "Error"))
+		if (PropInfo.HasProperty(response, ProtocolConstants.Properties.Error))
 		{
-			error = PropInfo.GetPropertyValue(response, "Error")?.ToString() ?? string.Empty;
-			return true;
+			var propertyValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Error);
+			if (propertyValue is not null)
+			{
+				error = propertyValue.ToString() ?? string.Empty;
+				return true;
+			}
 		}
 
 		error = string.Empty;

@@ -1,6 +1,7 @@
 namespace WpfPilot.AppDriverPayload.Commands;
 
 using System;
+using WpfPilot.Contracts;
 using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class StartSendingCommand
@@ -10,25 +11,24 @@ internal static class StartSendingCommand
 		if (session is null)
 			throw new InvalidOperationException("StartSendingCommand requires a reusable session.");
 
-		var streamKind = CommandValueReader.GetRequiredString(command.Value, "StreamKind");
+		var request = CommandValueReader.Read<StartSendingCommandRequest>(command.Value);
+		var streamKind = request.StreamKind;
 		command.HoldConnectionOpen?.Invoke();
 
 		var subscription = session.StartSubscription(
 			streamKind,
 			command.ConnectionId,
 			command.TrySend is null ? (Func<object, bool>?) null : value => command.TrySend(value),
-			CommandValueReader.GetInt32(command.Value, "IntervalMs") ?? 1_000,
-			CommandValueReader.GetStringValues(command.Value, "PropNames"),
-			CommandValueReader.GetOptionalString(command.Value, "Format") ?? "png",
-			CommandValueReader.GetOptionalString(command.Value, "TargetId"),
+			request.IntervalMs,
+			request.PropNames ?? new string[0],
+			request.Format,
+			request.TargetId,
 			startImmediately: false);
 
-		command.Respond(new
-		{
-			SubscriptionId = subscription.SubscriptionId,
-			StreamKind = subscription.Kind,
-			Status = "started",
-		});
+		command.Respond(new StartSendingCommandResponse(
+			subscription.SubscriptionId,
+			subscription.Kind,
+			ProtocolConstants.Statuses.Started));
 
 		session.StartSubscription(subscription);
 	}

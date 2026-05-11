@@ -4,10 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 internal sealed class ActionCommandSupport
@@ -72,10 +72,7 @@ internal sealed class ActionCommandSupport
 
 	private TreeSnapshotResult FetchTree(ICliAppSession session, int timeoutMs, IReadOnlyList<string> propertyNames)
 	{
-		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
-		command["AsSnapshot"] = true;
-		command["PropNames"] = propertyNames;
-		command["TimeoutMs"] = timeoutMs;
+		var command = new GetVisualTreeCommandRequest(propertyNames, AsSnapshot: true, TimeoutMs: timeoutMs).ToDictionary();
 		object? response = session.Send(command, timeoutMs);
 		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");

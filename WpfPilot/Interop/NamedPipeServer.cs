@@ -34,7 +34,7 @@ internal sealed class NamedPipeServer : IDisposable
 			return hasResponded;
 		}
 
-		void Respond(dynamic response)
+		void Respond(object response)
 		{
 			if (hasResponded)
 				return;
@@ -56,12 +56,12 @@ internal sealed class NamedPipeServer : IDisposable
 
 	public struct Command
 	{
-		public dynamic Value { get; set; }
-		public Action<dynamic> Respond { get; set; }
+		public object Value { get; set; }
+		public Action<object> Respond { get; set; }
 		public Func<bool> CheckHasResponded { get; set; }
 		public string? ConnectionId { get; set; }
 		public Action? HoldConnectionOpen { get; set; }
-		public Func<dynamic, bool>? TrySend { get; set; }
+		public Func<object, bool>? TrySend { get; set; }
 	}
 
 	private NamedPipeServerStream Pipe { get; }

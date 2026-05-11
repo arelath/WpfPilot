@@ -23,7 +23,7 @@ Guiding principles of WPF Pilot include:
 
 ## Requirements
 
-WPF Pilot works on Windows and requires .NET Framework 4.5.2+, .NET Core 3.1+, or .NET 5+.
+WPF Pilot works on Windows and requires .NET Framework 4.6.1+, .NET Core 3.1+, or .NET 5+.
 
 ## API
 

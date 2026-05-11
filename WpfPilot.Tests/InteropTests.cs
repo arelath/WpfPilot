@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 [TestFixture]
@@ -26,12 +27,13 @@ public sealed class InteropTests
 			{
 				using var server = new NamedPipeServer(nameof(InteropTests));
 				var command = server.WaitForNextCommand();
+				dynamic value = command.Value;
 
-				Assert.AreEqual(1, command.Value.TheInt);
-				Assert.AreEqual(typeof(int), command.Value.TheInt.GetType()); // Type should not be converted to long.
+				Assert.AreEqual(1, value.TheInt);
+				Assert.AreEqual(typeof(int), value.TheInt.GetType()); // Type should not be converted to long.
 
-				Assert.AreEqual(3.0, command.Value.TheDouble);
-				Assert.AreEqual(typeof(double), command.Value.TheDouble.GetType());
+				Assert.AreEqual(3.0, value.TheDouble);
+				Assert.AreEqual(typeof(double), value.TheDouble.GetType());
 
 				command.Respond(new { Result = "Pong\n456" });
 			}
@@ -45,6 +47,18 @@ public sealed class InteropTests
 
 		Assert.IsNotNull(response);
 		Assert.AreEqual("Pong\n456", response!.Result);
+	}
+
+	[Test]
+	public void NullErrorResponsePropertyDoesNotFailClient()
+	{
+		object?[] args = { StandardIpcResponse.Succeeded(), string.Empty };
+		var isError = (bool) typeof(NamedPipeClient)
+			.GetMethod("TryGetError", BindingFlags.NonPublic | BindingFlags.Static)!
+			.Invoke(null, args)!;
+
+		Assert.False(isError);
+		Assert.AreEqual(string.Empty, args[1]);
 	}
 
 	[Test]

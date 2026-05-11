@@ -1,0 +1,127 @@
+namespace WpfPilot.Interop;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Linq.Expressions;
+using Serialize.Linq.Factories;
+using Serialize.Linq.Interfaces;
+using Serialize.Linq.Serializers;
+
+internal interface IExpressionPayloadSerializer
+{
+	string Serialize(LambdaExpression expression);
+	LambdaExpression Deserialize(string expressionJson);
+}
+
+internal sealed class ExpressionPayloadSerializer : IExpressionPayloadSerializer
+{
+	public static IExpressionPayloadSerializer Instance { get; } = new ExpressionPayloadSerializer();
+
+	private ExpressionPayloadSerializer()
+	{
+	}
+
+	public string Serialize(LambdaExpression expression)
+	{
+		SyncOverAsyncGuard.ThrowIfUnsafe(expression);
+		return Serializer.SerializeText(expression);
+	}
+
+	public LambdaExpression Deserialize(string expressionJson) =>
+		(LambdaExpression) Serializer.DeserializeText(expressionJson);
+
+	private static readonly FactorySettings Settings = new()
+	{
+		AllowPrivateFieldAccess = true,
+	};
+
+	private static readonly ExpressionSerializer Serializer = new WpfPilotSerializeLinqSerializer();
+
+	private sealed class SyncOverAsyncGuard : ExpressionVisitor
+	{
+		public static void ThrowIfUnsafe(Expression expression)
+		{
+			new SyncOverAsyncGuard().Visit(expression);
+		}
+
+		protected override Expression VisitMember(MemberExpression node)
+		{
+			var isTaskResult = node.Expression?.Type.Name.StartsWith("Task", StringComparison.Ordinal) ?? false;
+			if (isTaskResult && node.Member.Name == "Result")
+			{
+				throw new InvalidOperationException(@"Task.Result will cause a deadlock.
+Use the async version of the given method.
+EG Invoke(() => FooAsync().Result) -> InvokeAsync(() => FooAsync())");
+			}
+
+			return base.VisitMember(node);
+		}
+
+		protected override Expression VisitMethodCall(MethodCallExpression node)
+		{
+			var isTaskDeclaringType = node.Method.DeclaringType?.Name.StartsWith("Task", StringComparison.Ordinal) ?? false;
+			if (node.Method.Name == "GetAwaiter" && isTaskDeclaringType)
+			{
+				throw new InvalidOperationException(@"GetAwaiter() will cause a deadlock.
+Use the async version of the given method.
+EG Invoke(() => FooAsync().GetAwaiter().GetResult()) -> InvokeAsync(() => FooAsync())");
+			}
+
+			if (node.Method.Name == "Wait" && isTaskDeclaringType)
+			{
+				throw new InvalidOperationException(@"Wait() will cause a deadlock.
+Use the async version of the given method.
+EG Invoke(() => FooAsync().Wait()) -> InvokeAsync(() => FooAsync())");
+			}
+
+			return base.VisitMethodCall(node);
+		}
+	}
+
+	private sealed class WpfPilotSerializeLinqSerializer : ExpressionSerializer
+	{
+		public WpfPilotSerializeLinqSerializer()
+			: base(new JsonSerializer(), Settings)
+		{
+		}
+
+		protected override INodeFactory CreateFactory(Expression expression, FactorySettings factorySettings)
+		{
+			var expectedTypes = ExpressionExpectedTypeCollector.Collect(expression);
+			if (expression is LambdaExpression lambda)
+				expectedTypes.AddRange(lambda.Parameters.Select(p => p.Type));
+
+			return new DefaultNodeFactory(expectedTypes, factorySettings);
+		}
+	}
+
+	private sealed class ExpressionExpectedTypeCollector : ExpressionVisitor
+	{
+		private readonly HashSet<Type> ExpectedTypes = new();
+
+		public static List<Type> Collect(Expression expression)
+		{
+			var collector = new ExpressionExpectedTypeCollector();
+			collector.Visit(expression);
+			return collector.ExpectedTypes.ToList();
+		}
+
+		protected override Expression VisitMember(MemberExpression node)
+		{
+			AddExpectedType(node.Member.DeclaringType);
+			return base.VisitMember(node);
+		}
+
+		private void AddExpectedType(Type? type)
+		{
+			if (type == null || IsCompilerGeneratedClosure(type))
+				return;
+
+			ExpectedTypes.Add(type);
+		}
+
+		private static bool IsCompilerGeneratedClosure(Type type) =>
+			type.Name.IndexOf("<>c__", StringComparison.Ordinal) >= 0;
+	}
+}

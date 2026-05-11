@@ -12,7 +12,7 @@ WpfPilot.sln` does not handle this mixed solution correctly.
   development with C++, VC++ x86/x64 tools, and the Windows 10 SDK.
 - A .NET SDK and the .NET 7 runtime for the `tools/Build` helper, which targets
   `net7.0`.
-- The .NET Framework 4.5.2 Developer Pack or targeting pack for `net452`.
+- The .NET Framework 4.6.1 Developer Pack or targeting pack for `net461`.
 - The x64 .NET runtimes for any test target frameworks you plan to run.
 
 ## Build
@@ -157,11 +157,11 @@ foreach ($framework in $frameworks) {
 }
 ```
 
-Run the .NET Framework 4.5.2 target with Visual Studio `vstest.console` and the
+Run the .NET Framework 4.6.1 target with Visual Studio `vstest.console` and the
 NUnit adapter path:
 
 ```powershell
-vstest.console .\WpfPilot.Tests\bin\x64\Debug\net452\WpfPilot.Tests.dll /Platform:x64 /TestAdapterPath:"$env:USERPROFILE\.nuget\packages\nunit3testadapter\4.5.0\build\net462"
+vstest.console .\WpfPilot.Tests\bin\x64\Debug\net461\WpfPilot.Tests.dll /Platform:x64 /TestAdapterPath:"$env:USERPROFILE\.nuget\packages\nunit3testadapter\4.5.0\build\net462"
 ```
 
 If `vstest.console` is not on `PATH`, run the command from Developer PowerShell
@@ -232,7 +232,7 @@ dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Debug --frame
 dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Debug --framework net7.0-windows -p:Platform=x64 --no-build --no-restore -- RunConfiguration.DisableParallelization=true
 dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Debug --framework net5.0-windows -p:Platform=x64 --no-build --no-restore -- RunConfiguration.DisableParallelization=true
 dotnet test .\WpfPilot.Tests\WpfPilot.Tests.csproj --configuration Debug --framework netcoreapp3.1 -p:Platform=x64 --no-build --no-restore -- RunConfiguration.DisableParallelization=true
-vstest.console .\WpfPilot.Tests\bin\x64\Debug\net452\WpfPilot.Tests.dll /Platform:x64 /TestAdapterPath:"$env:USERPROFILE\.nuget\packages\nunit3testadapter\4.5.0\build\net462"
+vstest.console .\WpfPilot.Tests\bin\x64\Debug\net461\WpfPilot.Tests.dll /Platform:x64 /TestAdapterPath:"$env:USERPROFILE\.nuget\packages\nunit3testadapter\4.5.0\build\net462"
 ```
 
 The `net6.0-windows` test command was not run to completion on this machine
@@ -254,5 +254,5 @@ because the x64 .NET 6 runtime was not installed. Install that runtime, or remov
   the target app or publish to a fresh output folder before rebuilding.
 - If a testhost reports a missing framework, install the x64 runtime for that
   target framework or skip that target locally.
-- If `dotnet test --framework net452` reports no discovered tests, use the
+- If `dotnet test --framework net461` reports no discovered tests, use the
   `vstest.console` command above with `/TestAdapterPath`.

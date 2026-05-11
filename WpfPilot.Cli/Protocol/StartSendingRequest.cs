@@ -1,7 +1,7 @@
 namespace WpfPilot.Cli.Protocol;
 
 using System.Collections.Generic;
-using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 
 public sealed record StartSendingRequest(
 	string StreamKind,
@@ -12,18 +12,6 @@ public sealed record StartSendingRequest(
 {
 	public Dictionary<string, object> ToCommand()
 	{
-		var command = new Dictionary<string, object>
-		{
-			["Kind"] = nameof(StartSendingCommand),
-			["StreamKind"] = StreamKind,
-			["IntervalMs"] = IntervalMs,
-			["PropNames"] = PropertyNames,
-			["Format"] = ImageFormat,
-		};
-
-		if (!string.IsNullOrWhiteSpace(TargetId))
-			command["TargetId"] = TargetId!;
-
-		return command;
+		return new StartSendingCommandRequest(StreamKind, IntervalMs, PropertyNames, ImageFormat, TargetId).ToDictionary();
 	}
 }

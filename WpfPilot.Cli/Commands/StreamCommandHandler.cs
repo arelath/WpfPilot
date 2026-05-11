@@ -7,13 +7,13 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Protocol;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
 using WpfPilot.Cli.Utilities;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 
@@ -58,7 +58,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 		if (commandOptions.IntervalMs < 50)
 			return WriteError(parseResult, CommandName, new CliError("invalid-arguments", "--interval-ms must be at least 50.", commandOptions));
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, CommandName, () =>
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			if (session is not ICliStreamingAppSession streamingSession)
@@ -67,7 +67,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 			var effectiveTargetId = ResolveTargetId(parseResult, session, attachOptions.TimeoutMs, commandOptions.TargetId);
 			var request = new StartSendingRequest(StreamKind!, commandOptions.IntervalMs, commandOptions.Properties, commandOptions.ImageFormat, effectiveTargetId);
 			using var stream = streamingSession.StartStream(request.ToCommand(), attachOptions.TimeoutMs);
-			var subscriptionId = GetResponseValue(stream.InitialResponse, "SubscriptionId")?.ToString();
+			var subscriptionId = GetResponseValue(stream.InitialResponse, ProtocolConstants.Properties.SubscriptionId)?.ToString();
 			if (string.IsNullOrWhiteSpace(subscriptionId))
 				return WriteError(parseResult, CommandName, new CliError("protocol-error", "The target returned an unexpected stream start response.", commandOptions), session.Target);
 
@@ -109,23 +109,7 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 				Output.Write(ResponseFactory.Success(CommandName, session.Target, stopped), outputOptions);
 
 			return 0;
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, CommandName, new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, CommandName, new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, CommandName, new CliError("command-timeout", ex.Message, commandOptions));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, CommandName, new CliError("target-exited", ex.Message, commandOptions));
-		}
+		}, commandOptions);
 	}
 
 	private StreamCommandOptions CreateOptions(ParseResult parseResult, TargetSelector selector, CliAttachOptions attachOptions)
@@ -172,11 +156,8 @@ public sealed class StreamCommandHandler : CommandHandlerBase
 
 	private static VisualTreeSnapshot FetchSnapshot(ICliAppSession session, int timeoutMs)
 	{
-		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
 		var propertyNames = new[] { "IsVisible" };
-		command["AsSnapshot"] = true;
-		command["PropNames"] = propertyNames;
-		command["TimeoutMs"] = timeoutMs;
+		var command = new GetVisualTreeCommandRequest(propertyNames, AsSnapshot: true, TimeoutMs: timeoutMs).ToDictionary();
 		object? response = session.Send(command, timeoutMs);
 		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");

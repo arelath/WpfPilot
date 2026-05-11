@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility.Tree;
@@ -25,7 +26,7 @@ public static class AppDriverPayload
 		var pipeName = startupOptions.PipeName;
 		var dllPath = startupOptions.DllPath;
 
-		var testRun = RunOnUIThread(rootObject => Task.FromResult(true));
+		var testRun = RunOnUIThread(_ => { });
 		if (testRun == UIThreadRunResult.Unable)
 			Exit("Injected into a non-UI thread. This could happen if the app has a boot up screen phase, or the like.");
 
@@ -37,7 +38,6 @@ public static class AppDriverPayload
 			RunOnUIThread(_ =>
 			{
 				Application.Current.DispatcherUnhandledException += ExceptionLog.DispatchHandler($"{pipeName}-crash.txt");
-				return Task.FromResult(true);
 			});
 			AppDomain.CurrentDomain.UnhandledException += ExceptionLog.Handler($"{pipeName}-crash.txt");
 		}
@@ -90,26 +90,32 @@ public static class AppDriverPayload
 
 	internal static UIThreadRunResult ProcessCommandWithUi(Command command, ReusablePipeSession? reusableSession = null)
 	{
+		// Pipe listeners are synchronous worker loops; only this worker thread blocks, never the WPF dispatcher.
+		return ProcessCommandWithUiAsync(command, reusableSession).ConfigureAwait(false).GetAwaiter().GetResult();
+	}
+
+	internal static async Task<UIThreadRunResult> ProcessCommandWithUiAsync(Command command, ReusablePipeSession? reusableSession = null)
+	{
 		var commandKind = GetCommandKind(command);
-		if (commandKind == nameof(HelloCommand))
+		if (commandKind == ProtocolConstants.Commands.Hello)
 		{
 			HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null);
 			return UIThreadRunResult.Finished;
 		}
 
-		if (commandKind == nameof(PipeStatusCommand))
+		if (commandKind == ProtocolConstants.Commands.PipeStatus)
 		{
 			PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
 			return UIThreadRunResult.Finished;
 		}
 
-		if (commandKind == nameof(StartSendingCommand))
+		if (commandKind == ProtocolConstants.Commands.StartSending)
 		{
 			StartSendingCommand.Process(command, reusableSession);
 			return UIThreadRunResult.Finished;
 		}
 
-		if (commandKind == nameof(StopSendingCommand))
+		if (commandKind == ProtocolConstants.Commands.StopSending)
 		{
 			StopSendingCommand.Process(command, reusableSession);
 			return UIThreadRunResult.Finished;
@@ -118,19 +124,19 @@ public static class AppDriverPayload
 		var cts = new CancellationTokenSource();
 
 		// Calculate appropriate timeout for the command.
-		var timeoutMs = CommandValueReader.GetInt32(command.Value, "TimeoutMs") ?? 1_000;
-		if (commandKind == nameof(GetVisualTreeCommand) || commandKind == nameof(ScreenshotCommand))
+		var timeoutMs = CommandValueReader.GetInt32(command.Value, ProtocolConstants.Properties.TimeoutMs) ?? 1_000;
+		if (commandKind == ProtocolConstants.Commands.GetVisualTree || commandKind == ProtocolConstants.Commands.Screenshot)
 		{
 			timeoutMs = 5_000;
 		}
 
 		// Check if a dialog was opened with `ShowDialog` or a command timeout occurred and early return if so.
-		Task<UIThreadRunResult> showDialogCheckerTask = RunOnStaThread(async () => await CheckIfShowDialogCalledOrTimeout(timeoutMs, cts.Token));
+		Task<UIThreadRunResult> showDialogCheckerTask = RunOnStaThread(() => CheckIfShowDialogCalledOrTimeout(timeoutMs, cts.Token));
 
-		Task<UIThreadRunResult> ranOnUIThreadTask = Task.Run(() => RunOnUIThread(async rootObject =>
+		Task<UIThreadRunResult> ranOnUIThreadTask = RunOnUIThreadAsync(async rootObject =>
 		{
-			var propNames = commandKind == nameof(GetVisualTreeCommand) ?
-				new HashSet<string>(CommandValueReader.GetStringValues(command.Value, "PropNames")) :
+			var propNames = commandKind == ProtocolConstants.Commands.GetVisualTree ?
+				new HashSet<string>(CommandValueReader.GetStringValues(command.Value, ProtocolConstants.Properties.PropNames)) :
 				new HashSet<string>();
 
 			var treeService = new TreeService(propNames ?? new HashSet<string>());
@@ -144,27 +150,27 @@ public static class AppDriverPayload
 			}
 			catch (Exception e)
 			{
-				command.Respond(new { Error = e.ToString() });
+				command.Respond(StandardIpcResponse.FromError(e.ToString()));
 			}
-		}));
+		});
 
-		var firstCompleted = Task.WhenAny(ranOnUIThreadTask, showDialogCheckerTask).GetAwaiter().GetResult();
-		var result = firstCompleted.GetAwaiter().GetResult();
+		var firstCompleted = await Task.WhenAny(ranOnUIThreadTask, showDialogCheckerTask).ConfigureAwait(false);
+		var result = await firstCompleted.ConfigureAwait(false);
 
 		// Ensure task is cleaned up before continuing.
 		cts.Cancel();
-		showDialogCheckerTask?.GetAwaiter().GetResult();
+		await showDialogCheckerTask.ConfigureAwait(false);
 		AppHooks.ShowDialogCalled = false;
 
 		if (result == UIThreadRunResult.Pending && !command.CheckHasResponded())
 		{
-			command.Respond(new { Value = "PendingResult" });
+			command.Respond(StandardIpcResponse.PendingResult());
 		}
 
-		// Even though ranOnUIThread has returned, there may still be async work to do, since it will return when the first await is hit, NOT when the async work is done.
-		// We are only finished when `command.CheckHasResponded()` is true.
+		// The command is only complete once it has written a protocol response. This also protects against handlers that
+		// complete without responding.
 		while (!command.CheckHasResponded() && result != UIThreadRunResult.Unable)
-			Task.Delay(10).GetAwaiter().GetResult();
+			await Task.Delay(10).ConfigureAwait(false);
 
 		return result;
 	}
@@ -174,80 +180,80 @@ public static class AppDriverPayload
 		var commandKind = GetCommandKind(command);
 		switch (commandKind)
 		{
-			case nameof(PingCommand):
+			case ProtocolConstants.Commands.Ping:
 				Log.Info("Processing Ping command", command.Value);
 				PingCommand.Process(command, treeService);
 				break;
-			case nameof(InvokeCommand):
+			case ProtocolConstants.Commands.Invoke:
 				Log.Info("Processing Invoke command", command.Value);
 				await InvokeCommand.ProcessAsync(command, treeService.RootTreeItem);
 				break;
-			case nameof(RaiseEventCommand):
+			case ProtocolConstants.Commands.RaiseEvent:
 				Log.Info("Processing RaiseEvent command", command.Value);
 				RaiseEventCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(GetVisualTreeCommand):
+			case ProtocolConstants.Commands.GetVisualTree:
 				Log.Info("Processing GetVisualTree command");
 				GetVisualTreeCommand.Process(command, treeService);
 				break;
-			case nameof(SetPropertyCommand):
+			case ProtocolConstants.Commands.SetProperty:
 				Log.Info("Processing SetProperty command", command.Value);
 				SetPropertyCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(ClickCommand):
+			case ProtocolConstants.Commands.Click:
 				Log.Info("Processing Click command", command.Value);
 				ClickCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(FocusCommand):
+			case ProtocolConstants.Commands.Focus:
 				Log.Info("Processing Focus command", command.Value);
 				FocusCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(TypeTextCommand):
+			case ProtocolConstants.Commands.TypeText:
 				Log.Info("Processing TypeText command", command.Value);
 				TypeTextCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(KeyPressCommand):
+			case ProtocolConstants.Commands.KeyPress:
 				Log.Info("Processing KeyPress command", command.Value);
 				KeyPressCommand.Process(command);
 				break;
-			case nameof(KnownOperationCommand):
+			case ProtocolConstants.Commands.KnownOperation:
 				Log.Info("Processing KnownOperation command", command.Value);
 				KnownOperationCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(KnownRoutedEventCommand):
+			case ProtocolConstants.Commands.KnownRoutedEvent:
 				Log.Info("Processing KnownRoutedEvent command", command.Value);
 				KnownRoutedEventCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(ScreenshotCommand):
+			case ProtocolConstants.Commands.Screenshot:
 				Log.Info("Processing Screenshot command", command.Value);
 				ScreenshotCommand.Process(command, treeService.RootTreeItem);
 				break;
-			case nameof(HelloCommand):
+			case ProtocolConstants.Commands.Hello:
 				Log.Info("Processing Hello command", command.Value);
 				HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null);
 				break;
-			case nameof(PipeStatusCommand):
+			case ProtocolConstants.Commands.PipeStatus:
 				Log.Info("Processing PipeStatus command", command.Value);
 				PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
 				break;
-			case nameof(StartSendingCommand):
+			case ProtocolConstants.Commands.StartSending:
 				Log.Info("Processing StartSending command", command.Value);
 				StartSendingCommand.Process(command, reusableSession);
 				break;
-			case nameof(StopSendingCommand):
+			case ProtocolConstants.Commands.StopSending:
 				Log.Info("Processing StopSending command", command.Value);
 				StopSendingCommand.Process(command, reusableSession);
 				break;
 			default:
 				Log.Info($"Unsupported command kind received: {commandKind}");
-				command.Respond(new { Error = $"Unsupported command kind: {commandKind}" });
+				command.Respond(StandardIpcResponse.FromError($"Unsupported command kind: {commandKind}"));
 				break;
 		}
 	}
 
 	internal static string GetCommandKind(Command command)
 	{
-		return CommandValueReader.GetOptionalString(command.Value, "Kind") ?? string.Empty;
+		return CommandValueReader.GetOptionalString(command.Value, ProtocolConstants.Properties.Kind) ?? string.Empty;
 	}
 
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)
@@ -289,11 +295,31 @@ public static class AppDriverPayload
 		 */
 		Assembly Load(string dll) => Assembly.LoadFile(Path.Combine(dllPath, dll));
 
+		Assembly? TryLoad(string dll)
+		{
+			var assemblyPath = Path.Combine(dllPath, dll);
+			return File.Exists(assemblyPath) ? Assembly.LoadFile(assemblyPath) : null;
+		}
+
 		if (args.Name?.StartsWith("Newtonsoft.Json,") == true)
 			return Load("Newtonsoft.Json.dll");
 
+		if (args.Name?.StartsWith("Serialize.Linq,") == true)
+			return Load("Serialize.Linq.dll");
+
 		if (args.Name?.StartsWith("System.ValueTuple,") == true)
 			return Load("System.ValueTuple.dll");
+
+		if (!string.IsNullOrWhiteSpace(args.Name))
+		{
+			var requestedAssemblyName = new AssemblyName(args.Name).Name;
+			if (!string.IsNullOrWhiteSpace(requestedAssemblyName))
+			{
+				var assembly = TryLoad($"{requestedAssemblyName}.dll");
+				if (assembly != null)
+					return assembly;
+			}
+		}
 
 		return null;
 	}
@@ -316,6 +342,7 @@ public static class AppDriverPayload
 		void Load(string dll) => TryUnsafeLoadFrom(Path.Combine(dllPath, dll));
 		Load("0Harmony.dll");
 		Load("Newtonsoft.Json.dll");
+		Load("Serialize.Linq.dll");
 		Load("System.ValueTuple.dll"); // Only needed for .NET Framework.
 	}
 

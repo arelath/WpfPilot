@@ -9,7 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility;
@@ -327,16 +327,12 @@ public sealed class AppDriver : IDisposable
 		dynamic? previousResponse = null;
 		while (Environment.TickCount - start < 5000)
 		{
-			var response = Channel.GetResponse(new
-			{
-				Kind = nameof(ScreenshotCommand),
-				Format = Path.GetExtension(fileOutputPath).Replace(".", ""),
-			});
+			var response = Channel.GetResponse(new ScreenshotCommandRequest(Path.GetExtension(fileOutputPath).Replace(".", "")));
 
-			var responseValue = PropInfo.GetPropertyValue(response, "Value");
+			var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 			if (responseValue is string s)
 			{
-				if (s == "PendingResult")
+				if (s == ProtocolConstants.Statuses.PendingResult)
 					throw new TimeoutException($"{nameof(Screenshot)} timeout.");
 			}
 
@@ -373,16 +369,12 @@ public sealed class AppDriver : IDisposable
 		dynamic? previousResponse = null;
 		while (Environment.TickCount - start < 5000)
 		{
-			var response = Channel.GetResponse(new
-			{
-				Kind = nameof(ScreenshotCommand),
-				Format = format.ToString().ToLowerInvariant(),
-			});
+			var response = Channel.GetResponse(new ScreenshotCommandRequest(format.ToString().ToLowerInvariant()));
 
-			var responseValue = PropInfo.GetPropertyValue(response, "Value");
+			var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 			if (responseValue is string s)
 			{
-				if (s == "PendingResult")
+				if (s == ProtocolConstants.Statuses.PendingResult)
 					throw new TimeoutException($"{nameof(Screenshot)} timeout.");
 			}
 
@@ -492,17 +484,12 @@ public sealed class AppDriver : IDisposable
 
 	private Element? DoGetElement(Func<Element, bool?> matcher, int timeoutMs)
 	{
-		var response = Channel.GetResponse(new
-		{
-			Kind = nameof(GetVisualTreeCommand),
-			PropNames,
-			TimeoutMs = timeoutMs,
-		}, timeoutMs)!;
+		var response = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray(), TimeoutMs: timeoutMs), timeoutMs)!;
 
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		if (responseValue is string s)
 		{
-			if (s == "PendingResult")
+			if (s == ProtocolConstants.Statuses.PendingResult)
 				throw new TimeoutException($"{nameof(GetElement)} timeout.");
 		}
 
@@ -531,17 +518,12 @@ public sealed class AppDriver : IDisposable
 
 	private IReadOnlyList<Element> DoGetElements(Func<Element, bool?> matcher, int timeoutMs)
 	{
-		var response = Channel.GetResponse(new
-		{
-			Kind = nameof(GetVisualTreeCommand),
-			PropNames,
-			TimeoutMs = timeoutMs,
-		}, timeoutMs)!;
+		var response = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray(), TimeoutMs: timeoutMs), timeoutMs)!;
 
-		var responseValue = PropInfo.GetPropertyValue(response, "Value");
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
 		if (responseValue is string s)
 		{
-			if (s == "PendingResult")
+			if (s == ProtocolConstants.Statuses.PendingResult)
 				throw new TimeoutException($"{nameof(GetElements)} timeout.");
 		}
 
@@ -579,11 +561,7 @@ public sealed class AppDriver : IDisposable
 		if (!PropNames.Contains(propName))
 			PropNames.Add(propName);
 
-		List<Node> nodes = Channel.GetResponse(new
-		{
-			Kind = nameof(GetVisualTreeCommand),
-			PropNames,
-		})!;
+		List<Node> nodes = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray()))!;
 
 		RefreshVisualTree(nodes);
 		IsElementCacheValid = true;
@@ -603,9 +581,9 @@ public sealed class AppDriver : IDisposable
 			dynamic unwrappedProperties = ((Dictionary<string, object>) node["Properties"])
 				.ToDictionary(
 					x => x.Key,
-					x => PropInfo.GetPropertyValue(x.Value, "Value")); // Expects `x.Value` to be a `WrappedArg<T>`.
+					x => PropInfo.GetPropertyValue(x.Value, ProtocolConstants.Properties.Value)); // Expects `x.Value` to be a `WrappedArg<T>`.
 			node.TryGetValue("ParentId", out var parentIdObject);
-			var targetId = (string) node["TargetId"];
+			var targetId = (string) node[ProtocolConstants.Properties.TargetId];
 			var typeName = (string) node["TypeName"];
 			var childIds = (string[]) node["ChildIds"];
 			var parentId = (string?) parentIdObject;
@@ -646,11 +624,7 @@ public sealed class AppDriver : IDisposable
 	private void TryFixStaleElement(Element staleElement)
 	{
 		// Refresh the visual tree to make sure we're up to date.
-		List<Node> nodes = Channel.GetResponse(new
-		{
-			Kind = nameof(GetVisualTreeCommand),
-			PropNames,
-		})!;
+		List<Node> nodes = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray()))!;
 		RefreshVisualTree(nodes);
 		IsElementCacheValid = true;
 

@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
+using WpfPilot.Contracts;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
@@ -12,42 +13,43 @@ internal static class KnownOperationCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
+		var request = CommandValueReader.Read<KnownOperationCommandRequest>(command.Value);
 		var target = FocusCommand.ResolveTarget(command, appRoot);
 		if (target is null)
 		{
-			command.Respond(new { Value = "StaleElement" });
+			command.Respond(StandardIpcResponse.StaleElement());
 			return;
 		}
 
-		var operation = CommandValueReader.GetRequiredString(command.Value, "Operation");
+		var operation = request.Operation;
 		switch (operation)
 		{
 			case "Focus":
-				command.Respond(new { Success = target is UIElement uiElement && uiElement.Focus() });
+				command.Respond(StandardIpcResponse.Succeeded(target is UIElement uiElement && uiElement.Focus()));
 				return;
 			case "BringIntoView":
 				InvokeNoArg(target, "BringIntoView");
-				command.Respond(new { Success = true });
+				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Select":
 				SetBooleanPropertyOrInvoke(target, "IsSelected", true, operation);
-				command.Respond(new { Success = true });
+				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Expand":
 				SetBooleanPropertyOrInvoke(target, "IsExpanded", true, operation);
-				command.Respond(new { Success = true });
+				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Collapse":
 				SetBooleanPropertyOrInvoke(target, "IsExpanded", false, operation);
-				command.Respond(new { Success = true });
+				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Check":
 				SetBooleanPropertyOrInvoke(target, "IsChecked", true, operation);
-				command.Respond(new { Success = true });
+				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Uncheck":
 				SetBooleanPropertyOrInvoke(target, "IsChecked", false, operation);
-				command.Respond(new { Success = true });
+				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			default:
 				throw new InvalidOperationException($"Operation `{operation}` is not allow-listed.");

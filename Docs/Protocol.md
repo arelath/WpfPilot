@@ -164,10 +164,10 @@ Logical shape:
 }
 ```
 
-`ArgsMapper.MapSingle` deserializes the expression with
-`ExpressionJsonConverter` and compiles it to a delegate inside the target
-process. `InvokeCommand`, `RaiseEventCommand`, and expression-based
-`SetPropertyCommand` use this wrapper.
+`ArgsMapper.MapSingle` deserializes the expression with the
+`ExpressionPayloadSerializer` Serialize.Linq adapter and compiles it to a
+delegate inside the target process. `InvokeCommand`, `RaiseEventCommand`, and
+expression-based `SetPropertyCommand` use this wrapper.
 
 ## Response Conventions
 

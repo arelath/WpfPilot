@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using WpfPilot.AppDriverPayload;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 using WpfPilot.Utility.WpfUtility;
@@ -20,15 +21,16 @@ internal static class RaiseEventCommand
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		var targetIdString = CommandValueReader.GetRequiredString(command.Value, "TargetId");
+		var request = CommandValueReader.Read<RaiseEventCommandRequest>(command.Value);
+		var targetIdString = request.TargetId;
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		var getRoutedEventArgs = CommandValueReader.GetValue(command.Value, "GetRoutedEventArgs") ?? throw new ArgumentNullException("Missing GetRoutedEventArgs property.");
+		object getRoutedEventArgs = request.GetRoutedEventArgs ?? throw new ArgumentNullException("Missing GetRoutedEventArgs property.");
 		var target = TreeItem.GetTarget(appRoot, targetId);
 		if (target is null)
 		{
-			command.Respond(new { Value = "StaleElement" });
+			command.Respond(StandardIpcResponse.StaleElement());
 			return;
 		}
 
@@ -37,10 +39,11 @@ internal static class RaiseEventCommand
 			return;
 
 		// Build the arg list.
-		getRoutedEventArgs = ArgsMapper.MapSingle(getRoutedEventArgs);
+		var getRoutedEventArgsDelegate = ArgsMapper.MapSingle(getRoutedEventArgs) as Delegate ??
+			throw new ArgumentException($"Cannot convert type '{getRoutedEventArgs.GetType()}' to '{typeof(Delegate)}'.");
 
 		// Invoke unwrapped `Eval` function.
-		RoutedEventArgs? routedEventArgs = getRoutedEventArgs.DynamicInvoke(target) as RoutedEventArgs;
+		RoutedEventArgs? routedEventArgs = getRoutedEventArgsDelegate.DynamicInvoke(target) as RoutedEventArgs;
 		if (routedEventArgs is null)
 			throw new InvalidOperationException($"Invalid type `{routedEventArgs?.GetType()}` does not inherit from RoutedEventArgs");
 
@@ -88,7 +91,7 @@ internal static class RaiseEventCommand
 			raiseTrustedEvent(methods, target, new[] { routedEventArgs });
 		}
 
-		command.Respond(new { Success = true });
+		command.Respond(StandardIpcResponse.Succeeded());
 	}
 
 	private static bool IsMouseEvent(RoutedEventArgs args) =>

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.AppDriverPayload.Streaming;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 
@@ -142,10 +143,10 @@ internal sealed class ReusablePipeSession
 	{
 		return kind switch
 		{
-			"visual-tree" => new VisualTreeStreamSubscription(subscriptionId, kind, connectionId, intervalMs, propertyNames, tryWrite),
-			"visual-tree-delta" => new VisualTreeStreamSubscription(subscriptionId, kind, connectionId, intervalMs, propertyNames, tryWrite),
-			"screenshot" => new ScreenshotStreamSubscription(subscriptionId, kind, connectionId, intervalMs, format, targetId, tryWrite),
-			"event-log" => new EventLogStreamSubscription(subscriptionId, kind, connectionId, intervalMs, tryWrite),
+			ProtocolConstants.StreamKinds.VisualTree => new VisualTreeStreamSubscription(subscriptionId, kind, connectionId, intervalMs, propertyNames, tryWrite),
+			ProtocolConstants.StreamKinds.VisualTreeDelta => new VisualTreeStreamSubscription(subscriptionId, kind, connectionId, intervalMs, propertyNames, tryWrite),
+			ProtocolConstants.StreamKinds.Screenshot => new ScreenshotStreamSubscription(subscriptionId, kind, connectionId, intervalMs, format, targetId, tryWrite),
+			ProtocolConstants.StreamKinds.EventLog => new EventLogStreamSubscription(subscriptionId, kind, connectionId, intervalMs, tryWrite),
 			_ => throw new InvalidOperationException($"Unsupported stream kind: {kind}"),
 		};
 	}
@@ -166,7 +167,7 @@ internal sealed class ReusablePipeSession
 					continue;
 
 				var commandKind = AppDriverPayload.GetCommandKind(command.Value);
-				var reportsBusy = commandKind != nameof(HelloCommand) && commandKind != nameof(PipeStatusCommand);
+				var reportsBusy = commandKind != ProtocolConstants.Commands.Hello && commandKind != ProtocolConstants.Commands.PipeStatus;
 				if (reportsBusy)
 					session.IsBusy = true;
 
@@ -186,7 +187,7 @@ internal sealed class ReusablePipeSession
 			catch (Exception ex)
 			{
 				if (command.HasValue && !command.Value.CheckHasResponded())
-					command.Value.Respond(new { Error = ex.ToString() });
+					command.Value.Respond(StandardIpcResponse.FromError(ex.ToString()));
 
 				Log.Info($"Reusable pipe listener recovered from client failure.\n{ex}");
 			}

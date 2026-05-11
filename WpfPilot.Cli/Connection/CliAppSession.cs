@@ -13,6 +13,7 @@ using Newtonsoft.Json.Linq;
 using WpfPilot;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility;
 
@@ -64,7 +65,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		dynamic hello;
 		try
 		{
-			hello = session.Send(CreateCommand(nameof(HelloCommand)), options.TimeoutMs);
+			hello = session.Send(new HelloCommandRequest(options.TimeoutMs).ToDictionary(), options.TimeoutMs);
 		}
 		catch (Retry.RetryException ex)
 		{
@@ -161,7 +162,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 	{
 		return new Dictionary<string, object>
 		{
-			["Kind"] = kind,
+			[ProtocolConstants.Properties.Kind] = kind,
 		};
 	}
 
@@ -346,13 +347,13 @@ public sealed class CliAppSession : ICliStreamingAppSession
 
 		public dynamic? Stop(string subscriptionId, int timeoutMs)
 		{
-			Send(CreateCommand(nameof(StopSendingCommand), subscriptionId));
+			Send(new StopSendingCommandRequest(subscriptionId).ToDictionary());
 			var stopAt = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
 			while (DateTimeOffset.UtcNow < stopAt)
 			{
 				var remaining = Math.Max(1, (int) (stopAt - DateTimeOffset.UtcNow).TotalMilliseconds);
 				var response = ReadNext(remaining);
-				if (response is null || GetResponseValue(response, "Status") is not null)
+				if (response is null || GetResponseValue(response, ProtocolConstants.Properties.Status) is not null)
 					return response;
 			}
 
@@ -375,7 +376,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
 
 			var response = MessagePacker.Unpack(raw);
-			var error = GetResponseValue(response, "Error");
+			var error = GetResponseValue(response, ProtocolConstants.Properties.Error);
 			if (error is not null)
 				throw new InvalidOperationException($"An error response was received from the app.\n{error}");
 
@@ -400,7 +401,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
 
 			var response = MessagePacker.Unpack(raw);
-			var error = GetResponseValue(response, "Error");
+			var error = GetResponseValue(response, ProtocolConstants.Properties.Error);
 			if (error is not null)
 				throw new InvalidOperationException($"An error response was received from the app.\n{error}");
 
@@ -444,8 +445,8 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		{
 			return new Dictionary<string, object>
 			{
-				["Kind"] = kind,
-				["SubscriptionId"] = subscriptionId,
+				[ProtocolConstants.Properties.Kind] = kind,
+				[ProtocolConstants.Properties.SubscriptionId] = subscriptionId,
 			};
 		}
 

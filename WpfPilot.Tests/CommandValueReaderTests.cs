@@ -6,6 +6,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 [TestFixture]
@@ -82,6 +83,38 @@ public sealed class CommandValueReaderTests
 		Assert.AreEqual("ClickCommand", CommandValueReader.GetRequiredString(unpacked, "Kind"));
 		Assert.AreEqual("target-1", CommandValueReader.GetRequiredString(unpacked, "TargetId"));
 		Assert.AreEqual("Left", CommandValueReader.GetRequiredString(unpacked, "MouseButton"));
+	}
+
+	[Test]
+	public void ReadsTypedRequestAfterMessagePackerRoundTrip()
+	{
+		var payload = new Dictionary<string, object>
+		{
+			[ProtocolConstants.Properties.Kind] = ProtocolConstants.Commands.Click,
+			[ProtocolConstants.Properties.TargetId] = "target-1",
+			[ProtocolConstants.Properties.MouseButton] = "Left",
+			[ProtocolConstants.Properties.TimeoutMs] = 42,
+		};
+
+		var unpacked = MessagePacker.Unpack(MessagePacker.Pack(payload));
+		var request = CommandValueReader.Read<ClickCommandRequest>(unpacked);
+
+		Assert.AreEqual(ProtocolConstants.Commands.Click, request.Kind);
+		Assert.AreEqual("target-1", request.TargetId);
+		Assert.AreEqual("Left", request.MouseButton);
+		Assert.AreEqual(42, request.TimeoutMs);
+	}
+
+	[Test]
+	public void ReadsTypedRequestObjectAfterMessagePackerRoundTrip()
+	{
+		var unpacked = MessagePacker.Unpack(MessagePacker.Pack(new ClickCommandRequest("target-1", "Left", 42)));
+		var request = CommandValueReader.Read<ClickCommandRequest>(unpacked);
+
+		Assert.AreEqual(ProtocolConstants.Commands.Click, request.Kind);
+		Assert.AreEqual("target-1", request.TargetId);
+		Assert.AreEqual("Left", request.MouseButton);
+		Assert.AreEqual(42, request.TimeoutMs);
 	}
 
 	[Test]

@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 internal static class MessagePacker
 {
@@ -16,6 +17,22 @@ internal static class MessagePacker
 	public static dynamic Unpack(string rawMessage)
 	{
 		return JsonConvert.DeserializeObject(Decompress(rawMessage), Instance)!;
+	}
+
+	public static T ConvertTo<T>(object message)
+	{
+		if (message is T typedMessage)
+			return typedMessage;
+
+		var serializer = JsonSerializer.Create(Instance);
+		var token = message is JToken jToken ?
+			jToken.DeepClone() :
+			JToken.FromObject(message, serializer);
+
+		if (token is JObject jObject)
+			jObject.Remove("$type");
+
+		return token.ToObject<T>(serializer)!;
 	}
 
 	private static string Compress(string uncompressedString)

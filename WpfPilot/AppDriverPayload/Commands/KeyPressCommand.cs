@@ -5,6 +5,7 @@ using System.Collections;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using WpfPilot.Contracts;
 using WpfPilot.Utility.WpfUtility;
 using static WpfPilot.Interop.NamedPipeServer;
 
@@ -12,8 +13,9 @@ internal static class KeyPressCommand
 {
 	public static void Process(Command command)
 	{
-		var rawKeys = CommandValueReader.GetValue(command.Value, "Keys") ?? throw new ArgumentNullException("Missing Keys property.");
-		var delayMs = CommandValueReader.GetInt32(command.Value, "DelayMs") ?? 50;
+		var request = CommandValueReader.Read<KeyPressCommandRequest>(command.Value);
+		var rawKeys = request.Keys ?? throw new ArgumentNullException("Missing Keys property.");
+		var delayMs = request.DelayMs;
 		if (rawKeys is string stringKeys)
 		{
 			var groups = ParseKeyGroups(stringKeys);
@@ -24,13 +26,13 @@ internal static class KeyPressCommand
 					Task.Delay(delayMs).GetAwaiter().GetResult();
 			}
 
-			command.Respond(new { Success = true });
+			command.Respond(StandardIpcResponse.Succeeded());
 			return;
 		}
 
 		var keys = ((IEnumerable) rawKeys).Cast<object>().SelectMany(x => ParseKeyGroup(x.ToString() ?? string.Empty)).ToArray();
 		new WpfPilot.Keyboard(() => { }).Press(keys);
-		command.Respond(new { Success = true });
+		command.Respond(StandardIpcResponse.Succeeded());
 	}
 
 	private static Key[][] ParseKeyGroups(string value)

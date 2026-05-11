@@ -6,7 +6,7 @@ Snoop - MS-PL, this covers most contents in the `WpfUtility` core and the inject
 
 FFmpeg - LGPL, this covers the recording DLLs for `Record` functionality.
 
-Aq.ExpressionJsonSerializer - MIT, this covers parts of the `ExpressionInterop` code.
+Serialize.Linq - MIT, this covers expression serialization support.
 
 ## Notice
 

@@ -62,7 +62,7 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			keepConnectionOpen = true;
 		}
 
-		void Respond(dynamic response)
+		void Respond(object response)
 		{
 			if (hasResponded)
 				return;
@@ -73,7 +73,7 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 				ClosePipe(pipe, clientDisconnected: false);
 		}
 
-		bool TrySend(dynamic response)
+		bool TrySend(object response)
 		{
 			var writer = ActiveWriter;
 			var writeLock = ActiveWriteLock;

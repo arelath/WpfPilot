@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using WpfPilot.Contracts;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
@@ -13,22 +14,23 @@ using static WpfPilot.Interop.NamedPipeServer;
 {
 	public static void Process(Command command, TreeItem appRoot)
 	{
-		string format = CommandValueReader.GetRequiredString(command.Value, "Format");
-		string? targetIdString = CommandValueReader.GetOptionalString(command.Value, "TargetId");
+		var request = CommandValueReader.Read<ScreenshotCommandRequest>(command.Value);
+		string format = request.Format;
+		string? targetIdString = request.TargetId;
 		var base64Screenshot = CaptureBase64Screenshot(targetIdString, format, appRoot);
 
 		if (string.IsNullOrEmpty(base64Screenshot))
 		{
 			if (!string.IsNullOrEmpty(targetIdString))
 			{
-				command.Respond(new { Value = "StaleElement" });
+				command.Respond(StandardIpcResponse.StaleElement());
 				return;
 			}
 
 			throw new InvalidOperationException("Failed to take a screenshot.");
 		}
 
-		command.Respond(new { Base64Screenshot = base64Screenshot });
+		command.Respond(new ScreenshotCommandResponse(base64Screenshot));
 	}
 
 	internal static string? CaptureBase64Screenshot(string? targetIdString, string format, TreeItem appRoot)

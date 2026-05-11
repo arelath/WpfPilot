@@ -1,6 +1,7 @@
 namespace WpfPilot.AppDriverPayload.Commands;
 
 using System;
+using WpfPilot.Contracts;
 using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class StopSendingCommand
@@ -10,12 +11,10 @@ internal static class StopSendingCommand
 		if (session is null)
 			throw new InvalidOperationException("StopSendingCommand requires a reusable session.");
 
-		var subscriptionId = CommandValueReader.GetRequiredString(command.Value, "SubscriptionId");
+		var subscriptionId = CommandValueReader.Read<StopSendingCommandRequest>(command.Value).SubscriptionId;
 		var stopped = session.StopSubscription(subscriptionId);
-		command.Respond(new
-		{
-			SubscriptionId = subscriptionId,
-			Status = stopped ? "stopped" : "unknown-subscription",
-		});
+		command.Respond(new StopSendingCommandResponse(
+			subscriptionId,
+			stopped ? ProtocolConstants.Statuses.Stopped : ProtocolConstants.Statuses.UnknownSubscription));
 	}
 }

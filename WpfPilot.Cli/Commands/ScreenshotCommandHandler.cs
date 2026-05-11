@@ -5,11 +5,11 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
-using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Cli.Connection;
 using WpfPilot.Cli.Output;
 using WpfPilot.Cli.Services;
 using WpfPilot.Cli.Targeting;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 
@@ -42,22 +42,17 @@ public sealed class ScreenshotCommandHandler : CommandHandlerBase
 		var includeBase64 = parseResult.GetValue(ScreenshotOptions.IncludeBase64);
 		var commandOptions = new ScreenshotCommandOptions(selector, attachOptions.TimeoutMs, attachOptions.AllowInject, attachOptions.PipeId, targetId, imageFormat, outputPath, includeBase64);
 
-		try
+		return ExecuteWithStandardErrorHandling(parseResult, "screenshot", () =>
 		{
 			using var session = SessionFactory.Attach(selector, attachOptions, TargetResolver);
 			var effectiveTargetId = ResolveTargetId(parseResult, session, attachOptions.TimeoutMs, targetId);
-			var command = CliAppSession.CreateCommand(nameof(ScreenshotCommand));
-			command["Format"] = imageFormat;
-			command["TimeoutMs"] = attachOptions.TimeoutMs;
-			if (!string.IsNullOrWhiteSpace(effectiveTargetId))
-				command["TargetId"] = effectiveTargetId;
-
+			var command = new ScreenshotCommandRequest(imageFormat, effectiveTargetId, attachOptions.TimeoutMs).ToDictionary();
 			var response = session.Send(command, attachOptions.TimeoutMs);
-			var staleValue = GetResponseValue(response, "Value")?.ToString();
-			if (string.Equals(staleValue, "StaleElement", StringComparison.Ordinal))
+			var staleValue = GetResponseValue(response, ProtocolConstants.Properties.Value)?.ToString();
+			if (string.Equals(staleValue, ProtocolConstants.Statuses.StaleElement, StringComparison.Ordinal))
 				return WriteError(parseResult, "screenshot", new CliError("stale-target", $"TargetId `{targetId}` was not found in the current visual tree.", commandOptions), session.Target);
 
-			var base64Screenshot = GetResponseValue(response, "Base64Screenshot")?.ToString();
+			var base64Screenshot = GetResponseValue(response, ProtocolConstants.Properties.Base64Screenshot)?.ToString();
 			if (string.IsNullOrEmpty(base64Screenshot))
 				return WriteError(parseResult, "screenshot", new CliError("protocol-error", "The target returned an unexpected screenshot response.", commandOptions), session.Target);
 
@@ -65,35 +60,7 @@ public sealed class ScreenshotCommandHandler : CommandHandlerBase
 				base64Screenshot,
 				new ScreenshotFileOptions(effectiveTargetId, imageFormat, outputPath, includeBase64));
 			return WriteSuccess(parseResult, "screenshot", session.Target, data);
-		}
-		catch (ArgumentException ex)
-		{
-			return WriteError(parseResult, "screenshot", new CliError("invalid-arguments", ex.Message, commandOptions));
-		}
-		catch (IOException ex)
-		{
-			return WriteError(parseResult, "screenshot", new CliError("invalid-arguments", ex.Message, commandOptions));
-		}
-		catch (UnauthorizedAccessException ex)
-		{
-			return WriteError(parseResult, "screenshot", new CliError("invalid-arguments", ex.Message, commandOptions));
-		}
-		catch (TargetResolutionException ex)
-		{
-			return WriteError(parseResult, "screenshot", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (CliAppSessionException ex)
-		{
-			return WriteError(parseResult, "screenshot", new CliError(ex.Code, ex.Message, commandOptions));
-		}
-		catch (TimeoutException ex)
-		{
-			return WriteError(parseResult, "screenshot", new CliError("command-timeout", ex.Message, commandOptions));
-		}
-		catch (InvalidOperationException ex) when (ex.Message.StartsWith("App has exited.", StringComparison.Ordinal))
-		{
-			return WriteError(parseResult, "screenshot", new CliError("target-exited", ex.Message, commandOptions));
-		}
+		}, commandOptions, mapArgumentException: true, mapFileExceptions: true);
 	}
 
 	private static object? GetResponseValue(object response, string name)
@@ -126,11 +93,8 @@ public sealed class ScreenshotCommandHandler : CommandHandlerBase
 
 	private static VisualTreeSnapshot FetchSnapshot(ICliAppSession session, int timeoutMs)
 	{
-		var command = CliAppSession.CreateCommand(nameof(GetVisualTreeCommand));
 		var propertyNames = new[] { "IsVisible" };
-		command["AsSnapshot"] = true;
-		command["PropNames"] = propertyNames;
-		command["TimeoutMs"] = timeoutMs;
+		var command = new GetVisualTreeCommandRequest(propertyNames, AsSnapshot: true, TimeoutMs: timeoutMs).ToDictionary();
 		object? response = session.Send(command, timeoutMs);
 		if (!VisualTreeResponseReader.TryReadSnapshot(response, propertyNames, out VisualTreeSnapshot snapshot))
 			throw new CliAppSessionException("protocol-error", "The target returned an unexpected visual tree response.");

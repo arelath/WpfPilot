@@ -120,7 +120,7 @@ public sealed class AppDriverTests : AppTestBase
 		var supportsEvalExpressions = appDriver.RunCode(_ => typeof(ExampleStaticClass).Invoke<bool>("AddUserToDatabase", new ExampleStaticClass.User(), 123));
 		Assert.IsTrue(supportsEvalExpressions);
 
-		if (CurrentFramework.GetVersion() != "net452" && CurrentFramework.GetVersion() != "netcoreapp3.1") // This Invoke<dynamic> and Invoke<object> is only supported in .NET 5+
+		if (CurrentFramework.GetVersion() != "net461" && CurrentFramework.GetVersion() != "netcoreapp3.1") // This Invoke<dynamic> and Invoke<object> is only supported in .NET 5+
 		{
 			var dynamicThingResult = appDriver.RunCode(_ => typeof(ExampleStaticClass).Invoke<dynamic>("GetDynamicThing"));
 			Assert.AreEqual("John", PropInfo.GetPropertyValue(dynamicThingResult, "FirstName"));
