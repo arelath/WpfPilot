@@ -34,6 +34,7 @@ public class Element
 		TryFixStaleElement = other.TryFixStaleElement;
 		OnAction = other.OnAction;
 		OnAccessProperty = other.OnAccessProperty;
+		EnsureElementGraph = other.EnsureElementGraph;
 		ParentId = other.ParentId;
 
 		// Register the element so it receives updates.
@@ -51,7 +52,8 @@ public class Element
 		NamedPipeClient channel,
 		Action<Element> tryFixStaleElement,
 		Action onAction,
-		Action<string> onAccessProperty)
+		Action<string> onAccessProperty,
+		Action ensureElementGraph)
 	{
 		TargetId = targetId ?? throw new ArgumentNullException(nameof(targetId));
 		TypeName = typeName ?? throw new ArgumentNullException(nameof(typeName));
@@ -62,6 +64,7 @@ public class Element
 		TryFixStaleElement = tryFixStaleElement ?? throw new ArgumentNullException(nameof(tryFixStaleElement));
 		OnAction = onAction ?? throw new ArgumentNullException(nameof(onAction));
 		OnAccessProperty = onAccessProperty ?? throw new ArgumentNullException(nameof(onAccessProperty));
+		EnsureElementGraph = ensureElementGraph ?? throw new ArgumentNullException(nameof(ensureElementGraph));
 		ParentId = parentId;
 	}
 
@@ -544,13 +547,28 @@ public class Element
 	[JsonIgnore] // Prevents infinite loop when serializing.
 	public Element? Parent
 	{
-		get => ParentId == null ? null : TargetIdToElement[ParentId][0];
+		get
+		{
+			if (ParentId is null)
+				return null;
+
+			if (!TargetIdToElement.ContainsKey(ParentId))
+				EnsureElementGraph();
+
+			return TargetIdToElement[ParentId][0];
+		}
 	}
 
 	[JsonIgnore] // Prevents infinite loop when serializing.
 	public IReadOnlyList<Element> Child
 	{
-		get => ChildIds.Select(x => TargetIdToElement[x][0]).ToList();
+		get
+		{
+			if (ChildIds.Any(x => !TargetIdToElement.ContainsKey(x)))
+				EnsureElementGraph();
+
+			return ChildIds.Select(x => TargetIdToElement[x][0]).ToList();
+		}
 	}
 
 	internal void Refresh(
@@ -639,4 +657,5 @@ public class Element
 	private IReadOnlyDictionary<string, List<Element>> TargetIdToElement { get; set; }
 	private Action<Element> TryFixStaleElement { get; }
 	private Action<string> OnAccessProperty { get; }
+	private Action EnsureElementGraph { get; }
 }

@@ -10,6 +10,13 @@ public abstract record TargetedIpcCommand(string Kind, string TargetId, int? Tim
 public sealed record ClickCommandRequest(string TargetId, string MouseButton, int? TimeoutMs = null)
 	: TargetedIpcCommand(ProtocolConstants.Commands.Click, TargetId, TimeoutMs);
 
+public sealed record FindElementCommandRequest(
+	IReadOnlyList<string>? PropNames,
+	object MatcherCode,
+	int MaxMatches = 1,
+	int? TimeoutMs = null)
+	: IpcCommand(ProtocolConstants.Commands.FindElement, TimeoutMs);
+
 public sealed record FocusCommandRequest(string TargetId, int? TimeoutMs = null)
 	: TargetedIpcCommand(ProtocolConstants.Commands.Focus, TargetId, TimeoutMs);
 

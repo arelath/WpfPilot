@@ -29,6 +29,8 @@ public sealed record HelloCommandResponse(
 	string PipeName,
 	bool IsReusable);
 
+public sealed record FindElementCommandResponse(IReadOnlyList<Dictionary<string, object?>> Nodes);
+
 public sealed record PingCommandResponse(int RootCount, int NodeCount);
 
 public sealed record PipeStatusCommandResponse(

@@ -17,6 +17,34 @@ using Command = WpfPilot.Interop.NamedPipeServer.Command;
 
 public static class AppDriverPayload
 {
+	private delegate void ImmediateCommandHandler(Command command, ReusablePipeSession? reusableSession);
+	private delegate Task PayloadCommandHandler(Command command, TreeService treeService, ReusablePipeSession? reusableSession);
+
+	private static readonly IReadOnlyDictionary<string, ImmediateCommandHandler> ImmediateCommandHandlers = new Dictionary<string, ImmediateCommandHandler>
+	{
+		[ProtocolConstants.Commands.Hello] = (command, reusableSession) => HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null),
+		[ProtocolConstants.Commands.PipeStatus] = (command, reusableSession) => PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession),
+		[ProtocolConstants.Commands.StartSending] = (command, reusableSession) => StartSendingCommand.Process(command, reusableSession),
+		[ProtocolConstants.Commands.StopSending] = (command, reusableSession) => StopSendingCommand.Process(command, reusableSession),
+	};
+
+	private static readonly IReadOnlyDictionary<string, PayloadCommandHandler> CommandHandlers = new Dictionary<string, PayloadCommandHandler>
+	{
+		[ProtocolConstants.Commands.Ping] = Complete((command, treeService, _) => PingCommand.Process(command, treeService)),
+		[ProtocolConstants.Commands.Invoke] = (command, treeService, _) => InvokeCommand.ProcessAsync(command, RequireRoot(treeService)),
+		[ProtocolConstants.Commands.RaiseEvent] = Complete((command, treeService, _) => RaiseEventCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.GetVisualTree] = Complete((command, treeService, _) => GetVisualTreeCommand.Process(command, treeService)),
+		[ProtocolConstants.Commands.FindElement] = Complete((command, treeService, _) => FindElementCommand.Process(command, treeService)),
+		[ProtocolConstants.Commands.SetProperty] = Complete((command, treeService, _) => SetPropertyCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Click] = Complete((command, treeService, _) => ClickCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Focus] = Complete((command, treeService, _) => FocusCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.TypeText] = Complete((command, treeService, _) => TypeTextCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.KeyPress] = Complete((command, _, _) => KeyPressCommand.Process(command)),
+		[ProtocolConstants.Commands.KnownOperation] = Complete((command, treeService, _) => KnownOperationCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.KnownRoutedEvent] = Complete((command, treeService, _) => KnownRoutedEventCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Screenshot] = Complete((command, treeService, _) => ScreenshotCommand.Process(command, RequireRoot(treeService))),
+	};
+
 	public static int StartAppDriver(string args)
 	{
 		Log.Info($"Loading {nameof(AppDriverPayload)} into target process.");
@@ -97,29 +125,8 @@ public static class AppDriverPayload
 	internal static async Task<UIThreadRunResult> ProcessCommandWithUiAsync(Command command, ReusablePipeSession? reusableSession = null)
 	{
 		var commandKind = GetCommandKind(command);
-		if (commandKind == ProtocolConstants.Commands.Hello)
-		{
-			HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null);
+		if (TryProcessImmediateCommand(commandKind, command, reusableSession))
 			return UIThreadRunResult.Finished;
-		}
-
-		if (commandKind == ProtocolConstants.Commands.PipeStatus)
-		{
-			PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
-			return UIThreadRunResult.Finished;
-		}
-
-		if (commandKind == ProtocolConstants.Commands.StartSending)
-		{
-			StartSendingCommand.Process(command, reusableSession);
-			return UIThreadRunResult.Finished;
-		}
-
-		if (commandKind == ProtocolConstants.Commands.StopSending)
-		{
-			StopSendingCommand.Process(command, reusableSession);
-			return UIThreadRunResult.Finished;
-		}
 
 		var cts = new CancellationTokenSource();
 
@@ -135,7 +142,7 @@ public static class AppDriverPayload
 
 		Task<UIThreadRunResult> ranOnUIThreadTask = RunOnUIThreadAsync(async rootObject =>
 		{
-			var propNames = commandKind == ProtocolConstants.Commands.GetVisualTree ?
+			var propNames = commandKind == ProtocolConstants.Commands.GetVisualTree || commandKind == ProtocolConstants.Commands.FindElement ?
 				new HashSet<string>(CommandValueReader.GetStringValues(command.Value, ProtocolConstants.Properties.PropNames)) :
 				new HashSet<string>();
 
@@ -178,82 +185,47 @@ public static class AppDriverPayload
 	internal static async Task ProcessCommand(Command command, TreeService treeService, ReusablePipeSession? reusableSession = null)
 	{
 		var commandKind = GetCommandKind(command);
-		switch (commandKind)
+		if (TryProcessImmediateCommand(commandKind, command, reusableSession))
+			return;
+
+		if (!CommandHandlers.TryGetValue(commandKind, out var handler))
 		{
-			case ProtocolConstants.Commands.Ping:
-				Log.Info("Processing Ping command", command.Value);
-				PingCommand.Process(command, treeService);
-				break;
-			case ProtocolConstants.Commands.Invoke:
-				Log.Info("Processing Invoke command", command.Value);
-				await InvokeCommand.ProcessAsync(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.RaiseEvent:
-				Log.Info("Processing RaiseEvent command", command.Value);
-				RaiseEventCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.GetVisualTree:
-				Log.Info("Processing GetVisualTree command");
-				GetVisualTreeCommand.Process(command, treeService);
-				break;
-			case ProtocolConstants.Commands.SetProperty:
-				Log.Info("Processing SetProperty command", command.Value);
-				SetPropertyCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.Click:
-				Log.Info("Processing Click command", command.Value);
-				ClickCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.Focus:
-				Log.Info("Processing Focus command", command.Value);
-				FocusCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.TypeText:
-				Log.Info("Processing TypeText command", command.Value);
-				TypeTextCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.KeyPress:
-				Log.Info("Processing KeyPress command", command.Value);
-				KeyPressCommand.Process(command);
-				break;
-			case ProtocolConstants.Commands.KnownOperation:
-				Log.Info("Processing KnownOperation command", command.Value);
-				KnownOperationCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.KnownRoutedEvent:
-				Log.Info("Processing KnownRoutedEvent command", command.Value);
-				KnownRoutedEventCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.Screenshot:
-				Log.Info("Processing Screenshot command", command.Value);
-				ScreenshotCommand.Process(command, treeService.RootTreeItem);
-				break;
-			case ProtocolConstants.Commands.Hello:
-				Log.Info("Processing Hello command", command.Value);
-				HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null);
-				break;
-			case ProtocolConstants.Commands.PipeStatus:
-				Log.Info("Processing PipeStatus command", command.Value);
-				PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession);
-				break;
-			case ProtocolConstants.Commands.StartSending:
-				Log.Info("Processing StartSending command", command.Value);
-				StartSendingCommand.Process(command, reusableSession);
-				break;
-			case ProtocolConstants.Commands.StopSending:
-				Log.Info("Processing StopSending command", command.Value);
-				StopSendingCommand.Process(command, reusableSession);
-				break;
-			default:
-				Log.Info($"Unsupported command kind received: {commandKind}");
-				command.Respond(StandardIpcResponse.FromError($"Unsupported command kind: {commandKind}"));
-				break;
+			Log.Info($"Unsupported command kind received: {commandKind}");
+			command.Respond(StandardIpcResponse.FromError($"Unsupported command kind: {commandKind}"));
+			return;
 		}
+
+		Log.Info($"Processing {commandKind}", command.Value);
+		await handler(command, treeService, reusableSession).ConfigureAwait(false);
 	}
 
 	internal static string GetCommandKind(Command command)
 	{
 		return CommandValueReader.GetOptionalString(command.Value, ProtocolConstants.Properties.Kind) ?? string.Empty;
+	}
+
+	private static bool TryProcessImmediateCommand(string commandKind, Command command, ReusablePipeSession? reusableSession)
+	{
+		if (!ImmediateCommandHandlers.TryGetValue(commandKind, out var handler))
+			return false;
+
+		Log.Info($"Processing {commandKind}", command.Value);
+		handler(command, reusableSession);
+		return true;
+	}
+
+	private static PayloadCommandHandler Complete(Action<Command, TreeService, ReusablePipeSession?> handler)
+	{
+		return (command, treeService, reusableSession) =>
+		{
+			handler(command, treeService, reusableSession);
+			return Task.CompletedTask;
+		};
+	}
+
+	private static TreeItem RequireRoot(TreeService treeService)
+	{
+		return treeService.RootTreeItem ?? throw new InvalidOperationException("Unexpected TreeService state: missing root tree item.");
 	}
 
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)

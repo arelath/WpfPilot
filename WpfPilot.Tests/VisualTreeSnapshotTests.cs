@@ -3,8 +3,10 @@ namespace WpfPilot.Tests;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload.Commands;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility.Tree;
 using Command = WpfPilot.Interop.NamedPipeServer.Command;
@@ -156,6 +158,52 @@ public sealed class VisualTreeSnapshotTests
 
 		Assert.IsInstanceOf<VisualTreeSnapshot>(snapshotResponse);
 		Assert.AreSame(nodes, legacyResponse);
+	}
+
+	[Test]
+	public void FindElementCommandReturnsOnlyMatchingNodes()
+	{
+		var rootId = Guid.NewGuid();
+		var buttonId = Guid.NewGuid();
+		var nodes = new List<Dictionary<string, object?>>
+		{
+			new()
+			{
+				["TargetId"] = rootId,
+				["TypeName"] = "Window",
+				["ParentId"] = null,
+				["ChildIds"] = new[] { buttonId.ToString() },
+				["Properties"] = new Dictionary<string, object?>
+				{
+					["Name"] = WrappedArg<object>.Wrap("MainWindow"),
+				},
+			},
+			new()
+			{
+				["TargetId"] = buttonId,
+				["TypeName"] = "Button",
+				["ParentId"] = rootId,
+				["ChildIds"] = new string[0],
+				["Properties"] = new Dictionary<string, object?>
+				{
+					["Name"] = WrappedArg<object>.Wrap("SaveButton"),
+				},
+			},
+		};
+		var treeService = new TreeService(new HashSet<string> { "Name" })
+		{
+			AllNodes = nodes,
+		};
+		Expression<Func<Element, bool?>> matcher = x => x["Name"] == "SaveButton";
+		object? response = null;
+
+		FindElementCommand.Process(
+			CreateCommand(new FindElementCommandRequest(new[] { "Name" }, Eval.SerializeCode(matcher)), value => response = value),
+			treeService);
+
+		var findResponse = (FindElementCommandResponse) response!;
+		Assert.AreEqual(1, findResponse.Nodes.Count);
+		Assert.AreEqual(buttonId, findResponse.Nodes[0]["TargetId"]);
 	}
 
 	private static Command CreateCommand(object value, Action<object> respond)

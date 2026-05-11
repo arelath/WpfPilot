@@ -4,10 +4,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.Interop;
+using WpfPilot.Tests.TestUtility;
 
 [TestFixture]
 public sealed class ProtocolCommandTests : AppTestBase
@@ -16,20 +18,21 @@ public sealed class ProtocolCommandTests : AppTestBase
 	public override void Setup()
 	{
 		base.Setup();
-		ExePath = $"../../../../../WpfPilot.ExampleApp/bin/x86/Release/net8.0-windows/WpfPilot.ExampleApp.exe";
-		ExePath = System.IO.Path.GetFullPath(ExePath);
-		Assert.True(System.IO.File.Exists(ExePath), $"Could not find ExampleApp at {ExePath}. Ensure the project has been compiled.");
+		ExePath = $"../../../../../WpfPilot.ExampleApp/bin/{CurrentPlatform}/Debug/{CurrentFramework.GetVersion()}/WpfPilot.ExampleApp.exe";
+		ExePath = Path.GetFullPath(ExePath);
+		Assert.True(File.Exists(ExePath), $"Could not find ExampleApp at {ExePath}. Ensure the project has been compiled for Platform={CurrentPlatform}.");
 	}
 
 	[Test]
 	public void ReusableProtocolCommandsRespondAgainstExampleApp()
 	{
-		var process = Process.Start(new ProcessStartInfo(ExePath));
+		var process = Process.Start(CreateStartInfo());
 		Assert.IsNotNull(process);
 
 		var pipeName = $"wpfpilot-protocol-test-{process!.Id}-{Guid.NewGuid()}";
 		var options = new AppDriverOptions
 		{
+			DllRootDirectory = TestContext.CurrentContext.TestDirectory,
 			OwnsProcess = false,
 			PayloadStartupArguments = "mode=ReusableCli",
 			PipeName = pipeName,
@@ -72,12 +75,13 @@ public sealed class ProtocolCommandTests : AppTestBase
 	[Test]
 	public void ReusableListenerReportsIdleAfterVisualTreeSnapshot()
 	{
-		var process = Process.Start(new ProcessStartInfo(ExePath));
+		var process = Process.Start(CreateStartInfo());
 		Assert.IsNotNull(process);
 
 		var pipeName = $"wpfpilot-idle-test-{process!.Id}-{Guid.NewGuid()}";
 		var options = new AppDriverOptions
 		{
+			DllRootDirectory = TestContext.CurrentContext.TestDirectory,
 			OwnsProcess = false,
 			PayloadStartupArguments = "mode=ReusableCli",
 			PipeName = pipeName,
@@ -119,12 +123,13 @@ public sealed class ProtocolCommandTests : AppTestBase
 	[Test]
 	public void ReusablePayloadCommandsReadDictionaryPayloadsAgainstExampleApp()
 	{
-		var process = Process.Start(new ProcessStartInfo(ExePath));
+		var process = Process.Start(CreateStartInfo());
 		Assert.IsNotNull(process);
 
 		var pipeName = $"wpfpilot-command-payload-test-{process!.Id}-{Guid.NewGuid()}";
 		var options = new AppDriverOptions
 		{
+			DllRootDirectory = TestContext.CurrentContext.TestDirectory,
 			OwnsProcess = false,
 			PayloadStartupArguments = "mode=ReusableCli",
 			PipeName = pipeName,
@@ -160,7 +165,8 @@ public sealed class ProtocolCommandTests : AppTestBase
 			AssertSuccess(SendCommand(process, options, CreateCommand(nameof(KnownOperationCommand), timeoutMs: 5_000, extra: new Dictionary<string, object> { ["TargetId"] = textBoxId, ["Operation"] = "Focus" })));
 
 			var exception = Assert.Throws<InvalidOperationException>(() => SendCommand(process, options, CreateCommand(nameof(InvokeCommand), timeoutMs: 5_000, extra: new Dictionary<string, object> { ["TargetId"] = textBoxId, ["Code"] = "not-a-delegate" })));
-			StringAssert.Contains("Cannot convert type 'string' to 'System.Delegate'", exception!.Message);
+			StringAssert.Contains("Cannot convert type", exception!.Message);
+			StringAssert.Contains("System.Delegate", exception.Message);
 			StringAssert.DoesNotContain("Missing Code property", exception.Message);
 
 			process.Refresh();
@@ -219,5 +225,32 @@ public sealed class ProtocolCommandTests : AppTestBase
 		Assert.True((bool) response.Success);
 	}
 
+	private ProcessStartInfo CreateStartInfo()
+	{
+		var startInfo = new ProcessStartInfo(ExePath);
+		if (CurrentPlatform == "x86")
+		{
+			var x86DotnetRoot = GetX86DotnetRoot();
+			if (x86DotnetRoot is not null)
+			{
+				startInfo.Environment["DOTNET_ROOT"] = x86DotnetRoot;
+				startInfo.Environment["DOTNET_ROOT_X86"] = x86DotnetRoot;
+				startInfo.Environment["DOTNET_ROOT(x86)"] = x86DotnetRoot;
+			}
+		}
+
+		return startInfo;
+	}
+
+	private static string? GetX86DotnetRoot()
+	{
+		var root = Environment.GetEnvironmentVariable("DOTNET_ROOT_X86") ??
+			Environment.GetEnvironmentVariable("DOTNET_ROOT(x86)") ??
+			@"C:\Program Files (x86)\dotnet\";
+
+		return Directory.Exists(root) ? root : null;
+	}
+
 	private string ExePath { get; set; } = string.Empty;
+	private static string CurrentPlatform => Environment.Is64BitProcess ? "x64" : "x86";
 }

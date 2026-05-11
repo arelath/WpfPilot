@@ -2,6 +2,7 @@ namespace WpfPilot.Interop;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using Serialize.Linq.Factories;
@@ -25,7 +26,8 @@ internal sealed class ExpressionPayloadSerializer : IExpressionPayloadSerializer
 	public string Serialize(LambdaExpression expression)
 	{
 		SyncOverAsyncGuard.ThrowIfUnsafe(expression);
-		return Serializer.SerializeText(expression);
+		var serializableExpression = (LambdaExpression) new EnumConstantRewriter().Visit(expression)!;
+		return Serializer.SerializeText(serializableExpression);
 	}
 
 	public LambdaExpression Deserialize(string expressionJson) =>
@@ -79,6 +81,19 @@ EG Invoke(() => FooAsync().Wait()) -> InvokeAsync(() => FooAsync())");
 		}
 	}
 
+	private sealed class EnumConstantRewriter : ExpressionVisitor
+	{
+		protected override Expression VisitConstant(ConstantExpression node)
+		{
+			if (node.Value is null || !node.Type.IsEnum)
+				return base.VisitConstant(node);
+
+			var underlyingType = Enum.GetUnderlyingType(node.Type);
+			var underlyingValue = Convert.ChangeType(node.Value, underlyingType, CultureInfo.InvariantCulture);
+			return Expression.Convert(Expression.Constant(underlyingValue, underlyingType), node.Type);
+		}
+	}
+
 	private sealed class WpfPilotSerializeLinqSerializer : ExpressionSerializer
 	{
 		public WpfPilotSerializeLinqSerializer()
@@ -111,6 +126,12 @@ EG Invoke(() => FooAsync().Wait()) -> InvokeAsync(() => FooAsync())");
 		{
 			AddExpectedType(node.Member.DeclaringType);
 			return base.VisitMember(node);
+		}
+
+		protected override Expression VisitConstant(ConstantExpression node)
+		{
+			AddExpectedType(node.Value?.GetType());
+			return base.VisitConstant(node);
 		}
 
 		private void AddExpectedType(Type? type)

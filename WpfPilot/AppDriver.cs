@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Threading.Tasks;
 using WpfPilot.Contracts;
@@ -145,9 +146,10 @@ public sealed class AppDriver : IDisposable
 	/// </code>
 	/// </summary>
 	/// <exception cref="System.TimeoutException">Thrown when no element matching the criteria is found within timeoutMs.</exception>
-	public Element GetElement(Func<Element, bool?> matcher, int timeoutMs = 30_000)
+	public Element GetElement(Expression<Func<Element, bool?>> matcherExpression, int timeoutMs = 30_000)
 	{
-		_ = matcher ?? throw new ArgumentNullException(nameof(matcher));
+		_ = matcherExpression ?? throw new ArgumentNullException(nameof(matcherExpression));
+		var matcher = matcherExpression.Compile();
 
 		var start = Environment.TickCount;
 
@@ -167,7 +169,7 @@ public sealed class AppDriver : IDisposable
 		var delayMsByTryCount = new int[] { 25, 100, 500, 1000, 2000 };
 		while (Environment.TickCount - start < timeoutMs)
 		{
-			var element = DoGetElement(matcher, timeoutMs);
+			var element = DoGetElement(matcherExpression, matcher, timeoutMs);
 			if (element is not null)
 				return element;
 
@@ -186,10 +188,11 @@ public sealed class AppDriver : IDisposable
 	/// </code>
 	/// </summary>
 	/// <exception cref="System.TimeoutException">Thrown when no element matching the criteria is found within timeoutMs.</exception>
-	public T GetElement<T>(Func<Element, bool?> matcher, int timeoutMs = 30_000)
+	public T GetElement<T>(Expression<Func<Element, bool?>> matcherExpression, int timeoutMs = 30_000)
 		where T : Element
 	{
-		_ = matcher ?? throw new ArgumentNullException(nameof(matcher));
+		_ = matcherExpression ?? throw new ArgumentNullException(nameof(matcherExpression));
+		var matcher = matcherExpression.Compile();
 
 		var start = Environment.TickCount;
 
@@ -209,7 +212,7 @@ public sealed class AppDriver : IDisposable
 		var delayMsByTryCount = new int[] { 25, 100, 500, 1000, 2000 };
 		while (Environment.TickCount - start < timeoutMs)
 		{
-			var element = DoGetElement(matcher, timeoutMs);
+			var element = DoGetElement(matcherExpression, matcher, timeoutMs);
 			if (element is not null)
 				return (T) Activator.CreateInstance(typeof(T), element)!;
 
@@ -228,9 +231,10 @@ public sealed class AppDriver : IDisposable
 	/// ✏️ appDriver.GetElements(x => x.TypeName == nameof(Button));
 	/// </code>
 	/// </summary>
-	public IReadOnlyList<Element> GetElements(Func<Element, bool?> matcher, int timeoutMs = 30_000)
+	public IReadOnlyList<Element> GetElements(Expression<Func<Element, bool?>> matcherExpression, int timeoutMs = 30_000)
 	{
-		_ = matcher ?? throw new ArgumentNullException(nameof(matcher));
+		_ = matcherExpression ?? throw new ArgumentNullException(nameof(matcherExpression));
+		var matcher = matcherExpression.Compile();
 
 		var start = Environment.TickCount;
 
@@ -254,7 +258,7 @@ public sealed class AppDriver : IDisposable
 		var delayMsByTryCount = new int[] { 25, 100, 500, 1000, 2000 };
 		while (Environment.TickCount - start < timeoutMs)
 		{
-			var elements = DoGetElements(matcher, timeoutMs);
+			var elements = DoGetElements(matcherExpression, matcher, timeoutMs);
 			if (elements.Count != 0)
 				return elements;
 
@@ -273,10 +277,11 @@ public sealed class AppDriver : IDisposable
 	/// ✏️ appDriver.GetElements&lt;MyCustomListItem&gt;(x => x["Name"].StartsWith("ListItem"));
 	/// </code>
 	/// </summary>
-	public IReadOnlyList<T> GetElements<T>(Func<Element, bool?> matcher, int timeoutMs = 30_000)
+	public IReadOnlyList<T> GetElements<T>(Expression<Func<Element, bool?>> matcherExpression, int timeoutMs = 30_000)
 		where T : Element
 	{
-		_ = matcher ?? throw new ArgumentNullException(nameof(matcher));
+		_ = matcherExpression ?? throw new ArgumentNullException(nameof(matcherExpression));
+		var matcher = matcherExpression.Compile();
 
 		var start = Environment.TickCount;
 
@@ -300,7 +305,7 @@ public sealed class AppDriver : IDisposable
 		var delayMsByTryCount = new int[] { 25, 100, 500, 1000, 2000 };
 		while (Environment.TickCount - start < timeoutMs)
 		{
-			var elements = DoGetElements(matcher, timeoutMs);
+			var elements = DoGetElements(matcherExpression, matcher, timeoutMs);
 			if (elements.Count != 0)
 				return elements.Select(x => (T) Activator.CreateInstance(typeof(T), x)!).ToList();
 
@@ -482,71 +487,64 @@ public sealed class AppDriver : IDisposable
 		return RecordingTask;
 	}
 
-	private Element? DoGetElement(Func<Element, bool?> matcher, int timeoutMs)
+	private Element? DoGetElement(Expression<Func<Element, bool?>> matcherExpression, Func<Element, bool?> matcher, int timeoutMs)
 	{
-		var response = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray(), TimeoutMs: timeoutMs), timeoutMs)!;
+		var nodes = FindElementsOnServer(matcherExpression, maxMatches: 1, timeoutMs, nameof(GetElement));
+		RefreshVisualTree(nodes, removeStale: false);
 
-		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
-		if (responseValue is string s)
+		foreach (var node in nodes)
 		{
-			if (s == ProtocolConstants.Statuses.PendingResult)
-				throw new TimeoutException($"{nameof(GetElement)} timeout.");
+			var targetId = GetNodeString(node, ProtocolConstants.Properties.TargetId);
+			if (targetId is null || !TargetIdToElement.TryGetValue(targetId, out var elements))
+				continue;
+
+			foreach (var element in elements)
+				element.Matcher = matcher;
+
+			return elements[0];
 		}
 
-		List<Node> nodes = response;
-
-		// Refresh any tracked elements and return the matched element.
-		RefreshVisualTree(nodes);
-		IsElementCacheValid = true;
-
-		Element? match = null;
-		foreach (var element in TargetIdToElement.Values.ToArray())
-		{
-			if (matcher(element[0]) == true)
-			{
-				if (match == null)
-					match = element[0];
-
-				// Update matchers.
-				foreach (var e in element)
-					e.Matcher = matcher;
-			}
-		}
-
-		return match;
+		return null;
 	}
 
-	private IReadOnlyList<Element> DoGetElements(Func<Element, bool?> matcher, int timeoutMs)
+	private IReadOnlyList<Element> DoGetElements(Expression<Func<Element, bool?>> matcherExpression, Func<Element, bool?> matcher, int timeoutMs)
 	{
-		var response = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray(), TimeoutMs: timeoutMs), timeoutMs)!;
-
-		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
-		if (responseValue is string s)
-		{
-			if (s == ProtocolConstants.Statuses.PendingResult)
-				throw new TimeoutException($"{nameof(GetElements)} timeout.");
-		}
-
-		List<Node> nodes = response;
-
-		// Refresh any tracked elements and return the matched elements.
-		RefreshVisualTree(nodes);
-		IsElementCacheValid = true;
+		var nodes = FindElementsOnServer(matcherExpression, maxMatches: 0, timeoutMs, nameof(GetElements));
+		RefreshVisualTree(nodes, removeStale: false);
 
 		var matches = new List<Element>();
-		foreach (var element in TargetIdToElement.Values.ToArray())
+		foreach (var node in nodes)
 		{
-			if (matcher(element[0]) == true)
-			{
-				matches.Add(element[0]);
+			var targetId = GetNodeString(node, ProtocolConstants.Properties.TargetId);
+			if (targetId is null || !TargetIdToElement.TryGetValue(targetId, out var elements))
+				continue;
 
-				// Update matchers.
-				foreach (var e in element)
-					e.Matcher = matcher;
-			}
+			matches.Add(elements[0]);
+
+			foreach (var element in elements)
+				element.Matcher = matcher;
 		}
 
 		return matches;
+	}
+
+	private List<Node> FindElementsOnServer(Expression<Func<Element, bool?>> matcherExpression, int maxMatches, int timeoutMs, string caller)
+	{
+		var request = new FindElementCommandRequest(
+			GetPropNamesForMatcher(matcherExpression),
+			Eval.SerializeCode(matcherExpression),
+			maxMatches,
+			timeoutMs);
+		var response = Channel.GetResponse(request, timeoutMs)!;
+
+		var responseValue = PropInfo.GetPropertyValue(response, ProtocolConstants.Properties.Value);
+		if (responseValue is string s && s == ProtocolConstants.Statuses.PendingResult)
+			throw new TimeoutException($"{caller} timeout.");
+
+		var findResponse = MessagePacker.ConvertTo<FindElementCommandResponse>((object) response);
+		return findResponse.Nodes
+			.Select(node => node.ToDictionary(x => x.Key, x => x.Value!))
+			.ToList();
 	}
 
 	private void OnAccessProperty(string propName)
@@ -558,13 +556,10 @@ public sealed class AppDriver : IDisposable
 			return;
 
 		// Add the property to the set of properties we're tracking and refresh the visual tree.
-		if (!PropNames.Contains(propName))
-			PropNames.Add(propName);
+		if (PropNames.Add(propName))
+			IsElementCacheValid = false;
 
-		List<Node> nodes = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray()))!;
-
-		RefreshVisualTree(nodes);
-		IsElementCacheValid = true;
+		EnsureVisualTreeCache();
 	}
 
 	private void OnAction()
@@ -572,21 +567,19 @@ public sealed class AppDriver : IDisposable
 		IsElementCacheValid = false;
 	}
 
-	private void RefreshVisualTree(List<Node> nodes)
+	private void RefreshVisualTree(List<Node> nodes, bool removeStale = true)
 	{
-		var staleTargetIds = new HashSet<string>(TargetIdToElement.Keys);
+		var staleTargetIds = removeStale ? new HashSet<string>(TargetIdToElement.Keys) : new HashSet<string>();
 
 		foreach (var node in nodes)
 		{
-			dynamic unwrappedProperties = ((Dictionary<string, object>) node["Properties"])
-				.ToDictionary(
-					x => x.Key,
-					x => PropInfo.GetPropertyValue(x.Value, ProtocolConstants.Properties.Value)); // Expects `x.Value` to be a `WrappedArg<T>`.
-			node.TryGetValue("ParentId", out var parentIdObject);
-			var targetId = (string) node[ProtocolConstants.Properties.TargetId];
-			var typeName = (string) node["TypeName"];
-			var childIds = (string[]) node["ChildIds"];
-			var parentId = (string?) parentIdObject;
+			dynamic unwrappedProperties = UnwrapProperties(node);
+			var targetId = GetNodeString(node, ProtocolConstants.Properties.TargetId) ??
+				throw new InvalidOperationException("Visual tree node is missing TargetId.");
+			var typeName = GetNodeString(node, "TypeName") ??
+				throw new InvalidOperationException("Visual tree node is missing TypeName.");
+			var childIds = GetNodeStringValues(node, "ChildIds").ToArray();
+			var parentId = GetNodeString(node, "ParentId");
 
 			// Remove the target ID from the stale set.
 			staleTargetIds.Remove(targetId);
@@ -611,7 +604,8 @@ public sealed class AppDriver : IDisposable
 						Channel,
 						(Action<Element>) TryFixStaleElement,
 						(Action) OnAction,
-						(Action<string>) OnAccessProperty)
+						(Action<string>) OnAccessProperty,
+						(Action) EnsureVisualTreeCache)
 				};
 			}
 		}
@@ -621,12 +615,98 @@ public sealed class AppDriver : IDisposable
 			TargetIdToElement.Remove(staleTargetId);
 	}
 
-	private void TryFixStaleElement(Element staleElement)
+	private void EnsureVisualTreeCache()
 	{
-		// Refresh the visual tree to make sure we're up to date.
+		if (IsElementCacheValid)
+			return;
+
 		List<Node> nodes = Channel.GetResponse(new GetVisualTreeCommandRequest(PropNames.ToArray()))!;
 		RefreshVisualTree(nodes);
 		IsElementCacheValid = true;
+	}
+
+	private IReadOnlyList<string> GetPropNamesForMatcher(Expression<Func<Element, bool?>> matcherExpression)
+	{
+		var propNames = new HashSet<string>(PropNames);
+		foreach (var propName in ElementPropertyAccessCollector.Collect(matcherExpression))
+		{
+			propNames.Add(propName);
+			PropNames.Add(propName);
+		}
+
+		return propNames.ToArray();
+	}
+
+	private static IReadOnlyDictionary<string, object> UnwrapProperties(Node node)
+	{
+		if (!node.TryGetValue("Properties", out var propertiesObject))
+			return new Dictionary<string, object>();
+
+		if (propertiesObject is IDictionary<string, object?> genericProperties)
+		{
+			return genericProperties
+				.Where(x => x.Value is not null)
+				.ToDictionary(
+					x => x.Key,
+					x => PropInfo.GetPropertyValue(x.Value, ProtocolConstants.Properties.Value)!);
+		}
+
+		if (propertiesObject is IDictionary<string, object> objectProperties)
+		{
+			return objectProperties
+				.Where(x => x.Value is not null)
+				.ToDictionary(
+					x => x.Key,
+					x => PropInfo.GetPropertyValue(x.Value, ProtocolConstants.Properties.Value)!);
+		}
+
+		if (propertiesObject is not System.Collections.IDictionary properties)
+			return new Dictionary<string, object>();
+
+		var unwrappedProperties = new Dictionary<string, object>();
+		foreach (var entry in properties)
+		{
+			if (entry is not System.Collections.DictionaryEntry property)
+				continue;
+
+			var value = PropInfo.GetPropertyValue(property.Value, ProtocolConstants.Properties.Value);
+			if (value is not null)
+				unwrappedProperties[property.Key.ToString()!] = value;
+		}
+
+		return unwrappedProperties;
+	}
+
+	private static string? GetNodeString(Node node, string propertyName)
+	{
+		return node.TryGetValue(propertyName, out var value) ? value?.ToString() : null;
+	}
+
+	private static IEnumerable<string> GetNodeStringValues(Node node, string propertyName)
+	{
+		if (!node.TryGetValue(propertyName, out var value) || value is null)
+			yield break;
+
+		if (value is string stringValue)
+		{
+			yield return stringValue;
+			yield break;
+		}
+
+		if (value is System.Collections.IEnumerable values)
+		{
+			foreach (var item in values)
+			{
+				if (item is not null)
+					yield return item.ToString()!;
+			}
+		}
+	}
+
+	private void TryFixStaleElement(Element staleElement)
+	{
+		// Refresh the visual tree to make sure we're up to date.
+		EnsureVisualTreeCache();
 
 		// Temp disable OnAccessProperty to avoid infinite loops when using `staleElement.Matcher`.
 		IsOnAccessPropertyDisabled = true;
@@ -710,6 +790,91 @@ public sealed class AppDriver : IDisposable
 	private static bool IsEmpty(object? s)
 	{
 		return s == null || (s is string str && str == "");
+	}
+
+	private sealed class ElementPropertyAccessCollector : ExpressionVisitor
+	{
+		private readonly HashSet<string> PropNames = new();
+
+		public static IReadOnlyCollection<string> Collect(Expression expression)
+		{
+			var collector = new ElementPropertyAccessCollector();
+			collector.Visit(expression);
+			return collector.PropNames;
+		}
+
+		protected override Expression VisitIndex(IndexExpression node)
+		{
+			if (IsElementExpression(node.Object) && node.Arguments.Count == 1 && TryGetStringValue(node.Arguments[0], out var propName))
+				PropNames.Add(propName);
+
+			return base.VisitIndex(node);
+		}
+
+		protected override Expression VisitMethodCall(MethodCallExpression node)
+		{
+			if (IsElementExpression(node.Object) &&
+				node.Arguments.Count == 1 &&
+				((node.Method.Name == "get_Item" && node.Method.IsSpecialName) || node.Method.Name == nameof(Element.HasProperty)) &&
+				TryGetStringValue(node.Arguments[0], out var propName))
+			{
+				PropNames.Add(propName);
+			}
+
+			return base.VisitMethodCall(node);
+		}
+
+		private static bool IsElementExpression(Expression? expression)
+		{
+			return expression is not null && typeof(Element).IsAssignableFrom(expression.Type);
+		}
+
+		private static bool TryGetStringValue(Expression expression, out string propName)
+		{
+			while (expression is UnaryExpression { NodeType: ExpressionType.Convert } convert)
+				expression = convert.Operand;
+
+			if (expression is ConstantExpression { Value: string constantString })
+			{
+				propName = constantString;
+				return true;
+			}
+
+			if (expression.Type != typeof(string) || ReferencesParameter(expression))
+			{
+				propName = string.Empty;
+				return false;
+			}
+
+			try
+			{
+				propName = Expression.Lambda<Func<string>>(expression).Compile().Invoke();
+				return !string.IsNullOrEmpty(propName);
+			}
+			catch
+			{
+				propName = string.Empty;
+				return false;
+			}
+		}
+
+		private static bool ReferencesParameter(Expression expression)
+		{
+			var visitor = new ParameterReferenceVisitor();
+			visitor.Visit(expression);
+			return visitor.FoundParameter;
+		}
+
+		private sealed class ParameterReferenceVisitor : ExpressionVisitor
+		{
+			public bool FoundParameter { get; private set; }
+
+			protected override Expression VisitParameter(ParameterExpression node)
+			{
+				FoundParameter = true;
+				return node;
+			}
+		}
 	}
 
 	public Keyboard Keyboard { get; }

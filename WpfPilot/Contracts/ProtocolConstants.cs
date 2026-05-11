@@ -5,6 +5,7 @@ public static class ProtocolConstants
 	public static class Commands
 	{
 		public const string Click = "ClickCommand";
+		public const string FindElement = "FindElementCommand";
 		public const string Focus = "FocusCommand";
 		public const string GetVisualTree = "GetVisualTreeCommand";
 		public const string Hello = "HelloCommand";
@@ -36,6 +37,8 @@ public static class ProtocolConstants
 		public const string IntervalMs = "IntervalMs";
 		public const string Kind = "Kind";
 		public const string Keys = "Keys";
+		public const string MatcherCode = "MatcherCode";
+		public const string MaxMatches = "MaxMatches";
 		public const string MouseButton = "MouseButton";
 		public const string Operation = "Operation";
 		public const string PropNames = "PropNames";

@@ -80,6 +80,10 @@ Follow-up risk: because this changes the inner `ExpressionJson` wire format, cli
 **The Impact:** Every time you add a new command, you must modify this central switch statement.
 **The Fix:** Use a dictionary of handlers, or use Reflection once at startup to map handlers. 
 
+**Status:** Implemented in `AppDriverPayload`.
+
+`ProcessCommand` now dispatches through static handler dictionaries. UI-bound commands use an async `PayloadCommandHandler` map so `InvokeCommand.ProcessAsync` remains awaitable, while session/streaming commands (`Hello`, `PipeStatus`, `StartSending`, `StopSending`) stay in a small immediate-handler map and continue to bypass UI-thread tree construction.
+
 ```csharp
 // Map them once
 private static readonly Dictionary<string, Action<Command, TreeService, ReusablePipeSession?>> _handlers = new()
@@ -109,6 +113,10 @@ Here are the next high-impact areas to tackle. These focus on **performance bott
 **The Problem:** Look closely at `AppDriver.DoGetElement(...)`. Currently, to find a single button, WpfPilot requests the **entire Visual Tree** (`GetVisualTreeCommand`), serializes it, sends it over the Named Pipe, deserializes it on the client, and *then* iterates over it using the local `matcher` lambda. 
 **The Impact:** In a large WPF application (e.g., a data grid with 10,000+ visuals), serializing and transmitting the entire tree over IPC for every `GetElement` call will cause test execution to crawl to a halt and spike CPU/Memory usage.
 **The Fix:** You already have the `Eval.SerializeCode()` mechanism! Use it to send the search predicate to the injected payload and execute the search *inside* the WPF process. Only return the ID/Properties of the matched element.
+
+**Status:** Implemented with `FindElementCommand`.
+
+`AppDriver.GetElement(...)` and `GetElements(...)` now take expression predicates, serialize the matcher with `Eval.SerializeCode()`, and ask the injected payload to evaluate it against projected `Element` instances on the UI thread. The client receives only the matched node payloads for normal search calls; full visual-tree refresh is still available lazily for property expansion, parent/child traversal, and stale-element recovery.
 
 *Before (Client pulls data to search):*
 ```csharp
