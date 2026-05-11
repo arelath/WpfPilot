@@ -134,30 +134,27 @@ public sealed class StreamingCommandTests
 	}
 
 	[Test]
-	public async Task StreamWriteLockKeepsPackedMessagesLineFramedUnderConcurrentWrites()
+	public async Task StreamWriteLockKeepsPackedMessagesLengthFramedUnderConcurrentWrites()
 	{
 		var writeLock = new StreamWriteLock();
 		using var stream = new MemoryStream();
-		using var writer = new StreamWriter(stream);
 
 		var tasks = Enumerable.Range(0, 50)
-			.Select(i => Task.Run(() => writeLock.TryWrite(writer, new StreamMessage("subscription", "event-log", i, new { Index = i }))))
+			.Select(i => Task.Run(() => writeLock.TryWrite(stream, new StreamMessage("subscription", "event-log", i, new { Index = i }))))
 			.ToArray();
 
 		await Task.WhenAll(tasks);
-		writer.Flush();
 
 		stream.Position = 0;
-		using var reader = new StreamReader(stream);
-		var lines = reader.ReadToEnd()
-			.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
-
-		Assert.AreEqual(50, lines.Length);
-		foreach (var line in lines)
+		for (var i = 0; i < 50; i++)
 		{
-			dynamic unpacked = MessagePacker.Unpack(line);
+			var frame = MessagePacker.ReadFrame(stream);
+			Assert.True(frame.HasFrame);
+			dynamic unpacked = frame.Message!;
 			Assert.AreEqual("event-log", unpacked.Kind.ToString());
 		}
+
+		Assert.False(MessagePacker.ReadFrame(stream).HasFrame);
 	}
 
 	[Test]
@@ -181,17 +178,15 @@ public sealed class StreamingCommandTests
 
 		using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
 		await Task.Run(() => client.Connect(5_000));
-		var writer = new StreamWriter(client);
-		var reader = new StreamReader(client);
 
-		await WritePackedLine(writer, new Dictionary<string, object>
+		await MessagePacker.WriteFrameAsync(client, new Dictionary<string, object>
 		{
 			["Kind"] = nameof(StartSendingCommand),
 			["StreamKind"] = "event-log",
 			["IntervalMs"] = 50,
 		});
 
-		dynamic started = MessagePacker.Unpack(await ReadLineWithTimeout(reader));
+		dynamic started = await ReadFrameWithTimeout(client);
 		Assert.AreEqual("started", started.Status.ToString());
 		var subscriptionId = started.SubscriptionId.ToString();
 		await WaitUntil(() =>
@@ -201,18 +196,18 @@ public sealed class StreamingCommandTests
 		});
 		Assert.IsNotNull(session.ActiveSubscriptions[0].Completion);
 
-		dynamic message = MessagePacker.Unpack(await ReadLineWithTimeout(reader));
+		dynamic message = await ReadFrameWithTimeout(client);
 		Assert.AreEqual("event-log", message.Kind.ToString());
 		Assert.AreEqual(subscriptionId, message.SubscriptionId.ToString());
 		Assert.AreEqual(1, (int) message.Sequence);
 
-		await WritePackedLine(writer, new Dictionary<string, object>
+		await MessagePacker.WriteFrameAsync(client, new Dictionary<string, object>
 		{
 			["Kind"] = nameof(StopSendingCommand),
 			["SubscriptionId"] = subscriptionId,
 		});
 
-		dynamic stopped = MessagePacker.Unpack(await ReadLineWithTimeout(reader));
+		dynamic stopped = await ReadFrameWithTimeout(client);
 		Assert.AreEqual("stopped", stopped.Status.ToString());
 		await serverTask;
 	}
@@ -241,22 +236,15 @@ public sealed class StreamingCommandTests
 		Assert.Fail("Timed out waiting for the stream background task.");
 	}
 
-	private static async Task WritePackedLine(StreamWriter writer, object value)
+	private static async Task<object> ReadFrameWithTimeout(NamedPipeClientStream stream)
 	{
-		await writer.WriteAsync(MessagePacker.Pack(value));
-		await writer.WriteAsync('\n');
-		await writer.FlushAsync();
-	}
-
-	private static async Task<string> ReadLineWithTimeout(StreamReader reader)
-	{
-		var readTask = reader.ReadLineAsync();
+		var readTask = MessagePacker.ReadFrameAsync(stream);
 		var completedTask = await Task.WhenAny(readTask, Task.Delay(5_000));
 		if (completedTask != readTask)
-			Assert.Fail("Timed out reading a packed pipe response.");
+			Assert.Fail("Timed out reading a packed pipe frame.");
 
-		var line = await readTask;
-		Assert.IsNotNull(line);
-		return line!;
+		var frame = await readTask;
+		Assert.True(frame.HasFrame);
+		return frame.Message!;
 	}
 }

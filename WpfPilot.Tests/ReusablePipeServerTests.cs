@@ -2,7 +2,6 @@ namespace WpfPilot.Tests;
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.IO.Pipes;
 using System.Linq;
 using System.Threading.Tasks;
@@ -59,7 +58,7 @@ public sealed class ReusablePipeServerTests
 	}
 
 	[Test]
-	public async Task ResponseUsesPackedLineFraming()
+	public async Task ResponseUsesLengthPrefixedBinaryFraming()
 	{
 		var pipeName = CreatePipeName();
 		using var server = new ReusableNamedPipeServer(pipeName);
@@ -138,10 +137,7 @@ public sealed class ReusablePipeServerTests
 
 		var commandTask = Task.Run(() => server.WaitForNextCommand());
 		await Task.Run(() => client.Connect(5_000));
-		var writer = new StreamWriter(client);
-		await writer.WriteAsync(MessagePacker.Pack(new { Kind = "StartSendingCommand" }));
-		await writer.WriteAsync('\n');
-		await writer.FlushAsync();
+		await MessagePacker.WriteFrameAsync(client, new { Kind = "StartSendingCommand" });
 
 		var command = await commandTask;
 		Assert.IsNotNull(command);
@@ -149,12 +145,11 @@ public sealed class ReusablePipeServerTests
 		Assert.IsNotNull(command.Value.HoldConnectionOpen);
 		command.Value.HoldConnectionOpen!();
 
-		var reader = new StreamReader(client);
 		var readTask = Task.Run(async () =>
 		{
-			var values = new List<string>();
+			var values = new List<object>();
 			for (var i = 0; i < 26; i++)
-				values.Add(await ReadLineWithTimeout(reader));
+				values.Add(await ReadFrameWithTimeout(client));
 
 			return values;
 		});
@@ -166,11 +161,10 @@ public sealed class ReusablePipeServerTests
 
 		Assert.That(streamWrites.Select(x => x.Result), Is.All.True);
 
-		var lines = await readTask;
+		var values = await readTask;
 
-		var decoded = lines.Select(MessagePacker.Unpack).ToArray();
-		Assert.AreEqual(1, decoded.Count(x => HasValue(x, "Status", "started")));
-		Assert.AreEqual(25, decoded.Count(x => HasValue(x, "Kind", "event-log")));
+		Assert.AreEqual(1, values.Count(x => HasValue(x, "Status", "started")));
+		Assert.AreEqual(25, values.Count(x => HasValue(x, "Kind", "event-log")));
 	}
 
 	private static async Task<dynamic> SendCommandAsync(string pipeName, object command)
@@ -178,26 +172,23 @@ public sealed class ReusablePipeServerTests
 		using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
 		await Task.Run(() => client.Connect(5_000));
 
-		var writer = new StreamWriter(client);
-		await writer.WriteAsync(MessagePacker.Pack(command));
-		await writer.WriteAsync('\n');
-		await writer.FlushAsync();
+		await MessagePacker.WriteFrameAsync(client, command);
 
-		var reader = new StreamReader(client);
-		var rawResponse = await reader.ReadLineAsync();
-		return MessagePacker.Unpack(rawResponse!);
+		var frame = await MessagePacker.ReadFrameAsync(client);
+		Assert.True(frame.HasFrame);
+		return frame.Message!;
 	}
 
-	private static async Task<string> ReadLineWithTimeout(StreamReader reader)
+	private static async Task<object> ReadFrameWithTimeout(NamedPipeClientStream stream)
 	{
-		var readTask = reader.ReadLineAsync();
+		var readTask = MessagePacker.ReadFrameAsync(stream);
 		var completedTask = await Task.WhenAny(readTask, Task.Delay(5_000));
 		if (completedTask != readTask)
-			Assert.Fail("Timed out reading a packed pipe response.");
+			Assert.Fail("Timed out reading a packed pipe frame.");
 
-		var line = await readTask;
-		Assert.IsNotNull(line);
-		return line!;
+		var frame = await readTask;
+		Assert.True(frame.HasFrame);
+		return frame.Message!;
 	}
 
 	private static bool HasValue(dynamic value, string propertyName, string expected)

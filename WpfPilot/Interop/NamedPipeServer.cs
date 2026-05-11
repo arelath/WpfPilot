@@ -12,7 +12,7 @@ internal sealed class NamedPipeServer : IDisposable
 			pipeName: pipeName,
 			direction: PipeDirection.InOut,
 			maxNumberOfServerInstances: 1,
-			transmissionMode: PipeTransmissionMode.Message);
+			transmissionMode: PipeTransmissionMode.Byte);
 	}
 
 	public void Dispose()
@@ -25,8 +25,11 @@ internal sealed class NamedPipeServer : IDisposable
 		if (!Pipe.IsConnected)
 			Pipe.WaitForConnection();
 
-		var reader = new StreamReader(Pipe);
-		var clientCommandString = reader.ReadLine();
+		var clientCommandFrame = MessagePacker.ReadFrame(Pipe);
+		if (!clientCommandFrame.HasFrame)
+			throw new EndOfStreamException("Failed to read command from pipe.");
+		var clientCommand = clientCommandFrame.Message ??
+			throw new InvalidDataException("Command frames cannot contain a null message.");
 		var hasResponded = false;
 
 		bool CheckHasResponded()
@@ -38,17 +41,13 @@ internal sealed class NamedPipeServer : IDisposable
 		{
 			if (hasResponded)
 				return;
-			var writer = new StreamWriter(Pipe);
-			var r = MessagePacker.Pack(response);
-			writer.Write(r);
-			writer.Write('\n');
-			writer.Flush();
+			MessagePacker.WriteFrame(Pipe, response);
 			hasResponded = true;
 		}
 
 		return new Command
 		{
-			Value = MessagePacker.Unpack(clientCommandString),
+			Value = clientCommand,
 			Respond = Respond,
 			CheckHasResponded = CheckHasResponded,
 		};

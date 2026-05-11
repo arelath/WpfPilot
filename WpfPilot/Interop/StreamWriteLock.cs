@@ -5,16 +5,14 @@ using System.IO;
 
 internal sealed class StreamWriteLock
 {
-	public bool TryWrite(StreamWriter writer, object message)
+	public bool TryWrite(Stream stream, object message)
 	{
-		_ = writer ?? throw new ArgumentNullException(nameof(writer));
+		_ = stream ?? throw new ArgumentNullException(nameof(stream));
 		_ = message ?? throw new ArgumentNullException(nameof(message));
 
 		lock (Sync)
 		{
-			writer.Write(MessagePacker.Pack(message));
-			writer.Write('\n');
-			writer.Flush();
+			MessagePacker.WriteFrame(stream, message);
 			return true;
 		}
 	}

@@ -22,6 +22,10 @@ The Snoop diagnostics folder is removed, and `TreeService` no longer owns a `Dia
 * Transition the Named Pipes to use **binary length-prefixed framing**. 
 * Use `BinaryWriter`/`BinaryReader` to write a 4-byte length integer, followed directly by the `DeflateStream` bytes. This completely eliminates Base64 encoding/decoding and avoids huge string allocations.
 
+**Status:** Implemented.
+
+Named pipe traffic now uses compressed binary frames with a 4-byte length prefix. `MessagePacker` returns compressed bytes directly, and `NamedPipeClient`, `NamedPipeServer`, `ReusableNamedPipeServer`, and streaming writes use `WriteFrame`/`ReadFrame` instead of Base64 newline-delimited strings.
+
 ### 3. Consolidate Duplicated Native/Utility Code (Maintainability)
 **Problem:** Because the Injector, the CLI, and the WpfPilot payload run in different contexts, several files have been copy-pasted across projects rather than shared.
 * `WpfProcess.cs` is duplicated in `WpfPilot.Injector` and `WpfPilot.Interop`.
@@ -82,6 +86,10 @@ Not only is throwing exceptions for control flow incredibly slow, but it is also
 **Action:**
 * Rewrite `ParametersMatch` in `ReflectionUtility` to thoroughly validate `Type.IsAssignableFrom` for every parameter *before* attempting `method.Invoke`.
 * Remove the `try/catch (ArgumentException)` block in `FindAndInvokeBestMatch` so that exceptions thrown by the target application legitimately bubble up to the test runner.
+
+**Status:** Implemented.
+
+`GetCandidateMethods` now filters overloads with explicit parameter compatibility checks, including null handling for reference, nullable, and non-nullable value types. `FindAndInvokeBestMatch` no longer probes overloads by catching `ArgumentException`; it invokes the best prevalidated candidate once and rethrows target exceptions without masking them as overload mismatches.
 
 ### 3. Replace `Environment.TickCount` with `Stopwatch` (Reliability/Flakiness)
 **Problem:** Throughout the codebase (e.g., `AppDriver.GetElement`, `Element.Screenshot`), timeouts are calculated using `Environment.TickCount - start < timeoutMs`. 

@@ -83,7 +83,7 @@ public sealed class InteropTests
 		var raw = InvokeMessagePackerString("Decompress", packed);
 		var currentCoreLibraryName = typeof(object).Assembly.GetName().Name!;
 		var foreignCoreLibraryName = currentCoreLibraryName == "mscorlib" ? "System.Private.CoreLib" : "mscorlib";
-		var foreignPacked = InvokeMessagePackerString("Compress", raw.Replace(currentCoreLibraryName, foreignCoreLibraryName));
+		var foreignPacked = InvokeMessagePackerBytes("Compress", raw.Replace(currentCoreLibraryName, foreignCoreLibraryName));
 
 		var unpacked = MessagePacker.Unpack(foreignPacked);
 
@@ -106,9 +106,16 @@ public sealed class InteropTests
 		public int Value { get; }
 	}
 
-	private static string InvokeMessagePackerString(string methodName, string value)
+	private static string InvokeMessagePackerString(string methodName, byte[] value)
 	{
 		return (string) typeof(MessagePacker)
+			.GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Static)!
+			.Invoke(null, new object[] { value })!;
+	}
+
+	private static byte[] InvokeMessagePackerBytes(string methodName, string value)
+	{
+		return (byte[]) typeof(MessagePacker)
 			.GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Static)!
 			.Invoke(null, new object[] { value })!;
 	}

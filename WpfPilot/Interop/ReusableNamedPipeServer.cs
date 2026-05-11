@@ -23,12 +23,11 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			throw new ObjectDisposedException(nameof(ReusableNamedPipeServer));
 
 		var pipe = GetConnectedPipe();
-		var reader = ActiveReader ?? throw new InvalidOperationException("The reusable pipe reader was not initialized.");
 
-		string? clientCommandString;
+		MessagePacker.MessageFrame clientCommandFrame;
 		try
 		{
-			clientCommandString = reader.ReadLine();
+			clientCommandFrame = MessagePacker.ReadFrame(pipe);
 		}
 		catch (IOException)
 		{
@@ -41,7 +40,7 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 			return null;
 		}
 
-		if (clientCommandString == null)
+		if (!clientCommandFrame.HasFrame || clientCommandFrame.Message is null)
 		{
 			HandleDisconnectedClient(pipe);
 			return null;
@@ -75,14 +74,13 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 
 		bool TrySend(object response)
 		{
-			var writer = ActiveWriter;
 			var writeLock = ActiveWriteLock;
-			if (writer is null || writeLock is null || !ReferenceEquals(ActivePipe, pipe))
+			if (writeLock is null || !ReferenceEquals(ActivePipe, pipe))
 				return false;
 
 			try
 			{
-				return writeLock.TryWrite(writer, response);
+				return writeLock.TryWrite(pipe, response);
 			}
 			catch (IOException)
 			{
@@ -98,7 +96,7 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 
 		return new NamedPipeServer.Command
 		{
-			Value = MessagePacker.Unpack(clientCommandString),
+			Value = clientCommandFrame.Message,
 			Respond = Respond,
 			CheckHasResponded = CheckHasResponded,
 			ConnectionId = connectionId,
@@ -126,8 +124,6 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 
 		var pipe = CreatePipe();
 		ActivePipe = pipe;
-		ActiveReader = new StreamReader(pipe);
-		ActiveWriter = new StreamWriter(pipe);
 		ActiveWriteLock = new StreamWriteLock();
 		ActiveConnectionId = Guid.NewGuid().ToString("N");
 		pipe.WaitForConnection();
@@ -149,37 +145,11 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 	private void ClosePipe(NamedPipeServerStream pipe, bool clientDisconnected)
 	{
 		var connectionId = ActiveConnectionId;
-		var reader = ActiveReader;
-		var writer = ActiveWriter;
 		if (ReferenceEquals(ActivePipe, pipe))
 		{
 			ActivePipe = null;
-			ActiveReader = null;
-			ActiveWriter = null;
 			ActiveWriteLock = null;
 			ActiveConnectionId = null;
-		}
-
-		try
-		{
-			writer?.Dispose();
-		}
-		catch (ObjectDisposedException)
-		{
-		}
-		catch (IOException)
-		{
-		}
-
-		try
-		{
-			reader?.Dispose();
-		}
-		catch (ObjectDisposedException)
-		{
-		}
-		catch (IOException)
-		{
 		}
 
 		pipe.Dispose();
@@ -189,8 +159,6 @@ internal sealed class ReusableNamedPipeServer : IDisposable
 
 	private string PipeName { get; }
 	private NamedPipeServerStream? ActivePipe { get; set; }
-	private StreamReader? ActiveReader { get; set; }
-	private StreamWriter? ActiveWriter { get; set; }
 	private StreamWriteLock? ActiveWriteLock { get; set; }
 	private string? ActiveConnectionId { get; set; }
 	private bool IsDisposed { get; set; }

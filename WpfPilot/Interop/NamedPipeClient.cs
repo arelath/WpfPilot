@@ -55,7 +55,7 @@ internal sealed class NamedPipeClient : IDisposable
 				throw new InvalidOperationException($"App has exited.");
 		}
 
-		string? rawMessage = null;
+		object? response = null;
 		Retry.With(() =>
 		{
 			ProcessUtility.ThrowOnAppErrorCode(GetProcessExitCode(), PipeName);
@@ -76,17 +76,7 @@ internal sealed class NamedPipeClient : IDisposable
 				ProcessUtility.ThrowOnAppErrorCode(GetProcessExitCode(), PipeName);
 			}
 
-			var writer = new StreamWriter(Pipe);
-			string serialized = MessagePacker.Pack(command);
-			var writeResponseAsync = async () =>
-			{
-				await writer.WriteAsync(serialized);
-				await writer.WriteAsync('\n');
-				await writer.FlushAsync();
-				return true;
-			};
-			var writeResponseTask = writeResponseAsync();
-			TimeoutAfter<bool>(writeResponseTask, TimeSpan.FromSeconds(10))
+			TimeoutAfter(MessagePacker.WriteFrameAsync(Pipe, command), TimeSpan.FromSeconds(10))
 				.ConfigureAwait(false)
 				.GetAwaiter()
 				.GetResult();
@@ -95,24 +85,20 @@ internal sealed class NamedPipeClient : IDisposable
 			if (returnOnCleanExit && GetProcessExitCode() == 0)
 				return;
 
-			var reader = new StreamReader(Pipe);
-			rawMessage = TimeoutAfter<string?>(reader.ReadLineAsync(), TimeSpan.FromMilliseconds(timeoutMs + 1_000))
+			var responseFrame = TimeoutAfter(MessagePacker.ReadFrameAsync(Pipe), TimeSpan.FromMilliseconds(timeoutMs + 1_000))
 				.ConfigureAwait(false)
 				.GetAwaiter()
 				.GetResult();
+			if (!responseFrame.HasFrame)
+				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
+
+			response = responseFrame.Message;
 
 			if (returnOnCleanExit && GetProcessExitCode() == 0)
 				return;
-
-			if (rawMessage == null)
-				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
 		}, retryIntervalMs: 1000, retryCount: 20);
 
-		if (rawMessage == null)
-			return null;
-
-		dynamic response = MessagePacker.Unpack(rawMessage);
-		if (TryGetError(response, out string error))
+		if (response is not null && TryGetError(response, out string error))
 			throw new InvalidOperationException($"An error response was received from the app.\n{error}");
 
 		ProcessUtility.ThrowOnAppErrorCode(GetProcessExitCode(), PipeName);
@@ -199,6 +185,20 @@ internal sealed class NamedPipeClient : IDisposable
 		{
 			throw new TimeoutException("The operation has timed out.");
 		}
+	}
+
+	private static async Task TimeoutAfter(Task task, TimeSpan timeout)
+	{
+		using var timeoutCancellationTokenSource = new CancellationTokenSource();
+		var completedTask = await Task.WhenAny(task, Task.Delay(timeout, timeoutCancellationTokenSource.Token));
+		if (completedTask == task)
+		{
+			timeoutCancellationTokenSource.Cancel();
+			await task; // Very important in order to propagate exceptions
+			return;
+		}
+
+		throw new TimeoutException("The operation has timed out.");
 	}
 
 	private Action Reinject { get; }
