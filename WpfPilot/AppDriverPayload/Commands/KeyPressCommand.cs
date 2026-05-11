@@ -11,9 +11,8 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class KeyPressCommand
 {
-	public static void Process(Command command)
+	public static void Process(KeyPressCommandRequest request, Command command)
 	{
-		var request = CommandValueReader.Read<KeyPressCommandRequest>(command.Value);
 		var rawKeys = request.Keys ?? throw new ArgumentNullException("Missing Keys property.");
 		var delayMs = request.DelayMs;
 		if (rawKeys is string stringKeys)

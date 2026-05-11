@@ -9,9 +9,9 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class FocusCommand
 {
-	public static void Process(Command command, TreeItem appRoot)
+	public static void Process(FocusCommandRequest request, Command command, TreeItem appRoot)
 	{
-		var target = ResolveTarget(command, appRoot);
+		var target = ResolveTarget(request.TargetId, appRoot);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());
@@ -24,9 +24,8 @@ internal static class FocusCommand
 		command.Respond(StandardIpcResponse.Succeeded(uiElement.Focus()));
 	}
 
-	internal static object? ResolveTarget(Command command, TreeItem appRoot)
+	internal static object? ResolveTarget(string targetIdString, TreeItem appRoot)
 	{
-		var targetIdString = CommandValueReader.Read<FocusCommandRequest>(command.Value).TargetId;
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 

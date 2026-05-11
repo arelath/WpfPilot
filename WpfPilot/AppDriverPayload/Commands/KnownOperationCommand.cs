@@ -11,10 +11,9 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class KnownOperationCommand
 {
-	public static void Process(Command command, TreeItem appRoot)
+	public static void Process(KnownOperationCommandRequest request, Command command, TreeItem appRoot)
 	{
-		var request = CommandValueReader.Read<KnownOperationCommandRequest>(command.Value);
-		var target = FocusCommand.ResolveTarget(command, appRoot);
+		var target = FocusCommand.ResolveTarget(request.TargetId, appRoot);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());

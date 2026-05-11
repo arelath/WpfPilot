@@ -6,7 +6,7 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class PipeStatusCommand
 {
-	public static void Process(Command command, string pipeName, ReusablePipeSession? session)
+	public static void Process(PipeStatusCommandRequest request, Command command, string pipeName, ReusablePipeSession? session)
 	{
 		command.Respond(new PipeStatusCommandResponse(
 			pipeName,

@@ -11,6 +11,7 @@ using NUnit.Framework;
 using WpfPilot.AppDriverPayload;
 using WpfPilot.AppDriverPayload.Commands;
 using WpfPilot.AppDriverPayload.Streaming;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 
 [TestFixture]
@@ -22,19 +23,17 @@ public sealed class StreamingCommandTests
 		var session = new ReusablePipeSession("pipe-name", _ => { });
 		object? startResponse = null;
 		object? stopResponse = null;
+		var startRequest = new StartSendingCommandRequest("visual-tree");
 
-		StartSendingCommand.Process(CreateCommand(
-			new Dictionary<string, object> { ["StreamKind"] = "visual-tree" },
-			response => startResponse = response), session);
+		StartSendingCommand.Process(startRequest, CreateCommand(startRequest, response => startResponse = response), session);
 
 		Assert.AreEqual(1, session.ActiveSubscriptions.Count);
 		dynamic started = startResponse!;
 		Assert.AreEqual("started", started.Status.ToString());
 		Assert.AreEqual("visual-tree", started.StreamKind.ToString());
+		var stopRequest = new StopSendingCommandRequest(started.SubscriptionId.ToString());
 
-		StopSendingCommand.Process(CreateCommand(
-			new Dictionary<string, object> { ["SubscriptionId"] = started.SubscriptionId.ToString() },
-			response => stopResponse = response), session);
+		StopSendingCommand.Process(stopRequest, CreateCommand(stopRequest, response => stopResponse = response), session);
 
 		Assert.AreEqual(0, session.ActiveSubscriptions.Count);
 		dynamic stopped = stopResponse!;
@@ -48,7 +47,7 @@ public sealed class StreamingCommandTests
 		session.StartSubscription("screenshot");
 		object? response = null;
 
-		PipeStatusCommand.Process(CreateCommand(new Dictionary<string, object>(), value => response = value), "pipe-name", session);
+		PipeStatusCommand.Process(new PipeStatusCommandRequest(), CreateCommand(new PipeStatusCommandRequest(), value => response = value), "pipe-name", session);
 
 		dynamic status = response!;
 		Assert.True((bool) status.IsSending);
@@ -171,11 +170,13 @@ public sealed class StreamingCommandTests
 		{
 			var start = server.WaitForNextCommand();
 			Assert.IsNotNull(start);
-			StartSendingCommand.Process(start!.Value, session);
+			var startCommand = start!.Value;
+			StartSendingCommand.Process(CommandValueReader.Read<StartSendingCommandRequest>(startCommand.Value), startCommand, session);
 
 			var stop = server.WaitForNextCommand();
 			Assert.IsNotNull(stop);
-			StopSendingCommand.Process(stop!.Value, session);
+			var stopCommand = stop!.Value;
+			StopSendingCommand.Process(CommandValueReader.Read<StopSendingCommandRequest>(stopCommand.Value), stopCommand, session);
 		});
 
 		using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);

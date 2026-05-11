@@ -14,9 +14,8 @@ using Node = System.Collections.Generic.Dictionary<string, object?>;
 
 internal static class FindElementCommand
 {
-	public static void Process(Command command, TreeService treeService)
+	public static void Process(FindElementCommandRequest request, Command command, TreeService treeService)
 	{
-		var request = CommandValueReader.Read<FindElementCommandRequest>(command.Value);
 		var matcher = ArgsMapper.MapSingle(request.MatcherCode) as Delegate ??
 			throw new ArgumentException($"Cannot convert type '{request.MatcherCode.GetType()}' to '{typeof(Delegate)}'.");
 

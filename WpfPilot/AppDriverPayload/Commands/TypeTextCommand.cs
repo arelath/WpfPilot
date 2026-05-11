@@ -11,14 +11,13 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class TypeTextCommand
 {
-	public static void Process(Command command, TreeItem appRoot)
+	public static void Process(TypeTextCommandRequest request, Command command, TreeItem appRoot)
 	{
-		var request = CommandValueReader.Read<TypeTextCommandRequest>(command.Value);
 		var text = request.Text;
 		var targetId = request.TargetId;
 		if (!string.IsNullOrWhiteSpace(targetId))
 		{
-			var target = FocusCommand.ResolveTarget(command, appRoot);
+			var target = FocusCommand.ResolveTarget(targetId, appRoot);
 			if (target is null)
 			{
 				command.Respond(StandardIpcResponse.StaleElement());

@@ -21,8 +21,14 @@ internal static class MessagePacker
 
 	public static T ConvertTo<T>(object message)
 	{
-		if (message is T typedMessage)
-			return typedMessage;
+		return (T) ConvertTo(message, typeof(T));
+	}
+
+	public static object ConvertTo(object message, Type targetType)
+	{
+		_ = targetType ?? throw new ArgumentNullException(nameof(targetType));
+		if (message is not null && targetType.IsInstanceOfType(message))
+			return message;
 
 		var serializer = JsonSerializer.Create(Instance);
 		var token = message is JToken jToken ?
@@ -32,7 +38,7 @@ internal static class MessagePacker
 		if (token is JObject jObject)
 			jObject.Remove("$type");
 
-		return token.ToObject<T>(serializer)!;
+		return token.ToObject(targetType, serializer)!;
 	}
 
 	private static string Compress(string uncompressedString)

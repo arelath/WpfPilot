@@ -10,10 +10,9 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class KnownRoutedEventCommand
 {
-	public static void Process(Command command, Utility.WpfUtility.Tree.TreeItem appRoot)
+	public static void Process(KnownRoutedEventCommandRequest request, Command command, Utility.WpfUtility.Tree.TreeItem appRoot)
 	{
-		var request = CommandValueReader.Read<KnownRoutedEventCommandRequest>(command.Value);
-		var target = FocusCommand.ResolveTarget(command, appRoot);
+		var target = FocusCommand.ResolveTarget(request.TargetId, appRoot);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());

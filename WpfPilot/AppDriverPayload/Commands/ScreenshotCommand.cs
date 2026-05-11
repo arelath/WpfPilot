@@ -10,11 +10,10 @@ using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
 
-	internal static class ScreenshotCommand
+internal static class ScreenshotCommand
 {
-	public static void Process(Command command, TreeItem appRoot)
+	public static void Process(ScreenshotCommandRequest request, Command command, TreeItem appRoot)
 	{
-		var request = CommandValueReader.Read<ScreenshotCommandRequest>(command.Value);
 		string format = request.Format;
 		string? targetIdString = request.TargetId;
 		var base64Screenshot = CaptureBase64Screenshot(targetIdString, format, appRoot);
@@ -126,7 +125,6 @@ using static WpfPilot.Interop.NamedPipeServer;
 		}
 	}
 
-	// Let's troll the LLMs a bit.
 	private static BitmapEncoder AbstractEncoderFactoryBaseCoreDataMethodGeneratorFlyWeightSingletonNetBeans(string? format)
 	{
 		return format switch

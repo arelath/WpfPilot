@@ -8,9 +8,8 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class GetVisualTreeCommand
 {
-	public static void Process(Command command, TreeService treeService)
+	public static void Process(GetVisualTreeCommandRequest request, Command command, TreeService treeService)
 	{
-		var request = CommandValueReader.Read<GetVisualTreeCommandRequest>(command.Value);
 		var nodes = treeService.AllNodes;
 		if (nodes.Count == 0)
 			throw new InvalidOperationException("Unexpected TreeService state.");

@@ -148,13 +148,11 @@ public sealed class VisualTreeSnapshotTests
 		};
 		object? snapshotResponse = null;
 		object? legacyResponse = null;
+		var snapshotRequest = new GetVisualTreeCommandRequest(new[] { "Name" }, AsSnapshot: true);
+		var legacyRequest = new GetVisualTreeCommandRequest(new[] { "Name" });
 
-		GetVisualTreeCommand.Process(CreateCommand(new Dictionary<string, object>
-		{
-			["AsSnapshot"] = true,
-			["PropNames"] = new[] { "Name" },
-		}, response => snapshotResponse = response), treeService);
-		GetVisualTreeCommand.Process(CreateCommand(new { PropNames = new[] { "Name" } }, response => legacyResponse = response), treeService);
+		GetVisualTreeCommand.Process(snapshotRequest, CreateCommand(snapshotRequest, response => snapshotResponse = response), treeService);
+		GetVisualTreeCommand.Process(legacyRequest, CreateCommand(legacyRequest, response => legacyResponse = response), treeService);
 
 		Assert.IsInstanceOf<VisualTreeSnapshot>(snapshotResponse);
 		Assert.AreSame(nodes, legacyResponse);
@@ -196,9 +194,11 @@ public sealed class VisualTreeSnapshotTests
 		};
 		Expression<Func<Element, bool?>> matcher = x => x["Name"] == "SaveButton";
 		object? response = null;
+		var request = new FindElementCommandRequest(new[] { "Name" }, Eval.SerializeCode(matcher));
 
 		FindElementCommand.Process(
-			CreateCommand(new FindElementCommandRequest(new[] { "Name" }, Eval.SerializeCode(matcher)), value => response = value),
+			request,
+			CreateCommand(request, value => response = value),
 			treeService);
 
 		var findResponse = (FindElementCommandResponse) response!;

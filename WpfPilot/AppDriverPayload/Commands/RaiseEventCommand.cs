@@ -19,9 +19,8 @@ using static WpfPilot.Interop.NamedPipeServer;
 
 internal static class RaiseEventCommand
 {
-	public static void Process(Command command, TreeItem appRoot)
+	public static void Process(RaiseEventCommandRequest request, Command command, TreeItem appRoot)
 	{
-		var request = CommandValueReader.Read<RaiseEventCommandRequest>(command.Value);
 		var targetIdString = request.TargetId;
 		if (!Guid.TryParse(targetIdString, out Guid targetId))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");

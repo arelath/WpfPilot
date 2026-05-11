@@ -33,6 +33,10 @@ WpfPilot is an automation framework that takes point-in-time snapshots.
 * Introduce a generic command handler interface or base class (e.g., `ICommandHandler<TRequest>`).
 * Centralize the deserialization logic in `AppDriverPayload.ProcessCommand`. It should inspect the command kind, automatically deserialize to the correct `TRequest` type, and invoke `Execute(TRequest request, TreeService treeService)`. This removes boilerplate deserialization and type-casting from the 15+ command classes.
 
+**Status:** Implemented.
+
+`AppDriverPayload` now registers request-type-aware handlers and deserializes each command once before dispatch. Payload command classes accept typed request DTOs directly, so command behavior no longer repeats `CommandValueReader.Read<TRequest>(command.Value)` boilerplate.
+
 ### 5. Refine `SyncOverAsyncGuard` Limitations (Robustness)
 **Problem:** `ExpressionPayloadSerializer.cs` implements a `SyncOverAsyncGuard` visitor that outright prevents developers from using `.Result`, `.GetAwaiter()`, or `.Wait()` in their `Invoke` expressions. While this prevents deadlocks, the check is naive (`node.Method.DeclaringType?.Name.StartsWith("Task")`) and might falsely flag unrelated methods. Furthermore, users might genuinely need to block on tasks in custom contexts.
 

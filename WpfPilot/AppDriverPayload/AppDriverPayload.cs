@@ -17,32 +17,29 @@ using Command = WpfPilot.Interop.NamedPipeServer.Command;
 
 public static class AppDriverPayload
 {
-	private delegate void ImmediateCommandHandler(Command command, ReusablePipeSession? reusableSession);
-	private delegate Task PayloadCommandHandler(Command command, TreeService treeService, ReusablePipeSession? reusableSession);
-
-	private static readonly IReadOnlyDictionary<string, ImmediateCommandHandler> ImmediateCommandHandlers = new Dictionary<string, ImmediateCommandHandler>
+	private static readonly IReadOnlyDictionary<string, IImmediateCommandHandler> ImmediateCommandHandlers = new Dictionary<string, IImmediateCommandHandler>
 	{
-		[ProtocolConstants.Commands.Hello] = (command, reusableSession) => HelloCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null),
-		[ProtocolConstants.Commands.PipeStatus] = (command, reusableSession) => PipeStatusCommand.Process(command, reusableSession?.PipeName ?? string.Empty, reusableSession),
-		[ProtocolConstants.Commands.StartSending] = (command, reusableSession) => StartSendingCommand.Process(command, reusableSession),
-		[ProtocolConstants.Commands.StopSending] = (command, reusableSession) => StopSendingCommand.Process(command, reusableSession),
+		[ProtocolConstants.Commands.Hello] = Immediate<HelloCommandRequest>((request, command, reusableSession) => HelloCommand.Process(request, command, reusableSession?.PipeName ?? string.Empty, reusableSession is not null)),
+		[ProtocolConstants.Commands.PipeStatus] = Immediate<PipeStatusCommandRequest>((request, command, reusableSession) => PipeStatusCommand.Process(request, command, reusableSession?.PipeName ?? string.Empty, reusableSession)),
+		[ProtocolConstants.Commands.StartSending] = Immediate<StartSendingCommandRequest>(StartSendingCommand.Process),
+		[ProtocolConstants.Commands.StopSending] = Immediate<StopSendingCommandRequest>(StopSendingCommand.Process),
 	};
 
-	private static readonly IReadOnlyDictionary<string, PayloadCommandHandler> CommandHandlers = new Dictionary<string, PayloadCommandHandler>
+	private static readonly IReadOnlyDictionary<string, ICommandHandler> CommandHandlers = new Dictionary<string, ICommandHandler>
 	{
-		[ProtocolConstants.Commands.Ping] = Complete((command, treeService, _) => PingCommand.Process(command, treeService)),
-		[ProtocolConstants.Commands.Invoke] = (command, treeService, _) => InvokeCommand.ProcessAsync(command, RequireRoot(treeService)),
-		[ProtocolConstants.Commands.RaiseEvent] = Complete((command, treeService, _) => RaiseEventCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.GetVisualTree] = Complete((command, treeService, _) => GetVisualTreeCommand.Process(command, treeService)),
-		[ProtocolConstants.Commands.FindElement] = Complete((command, treeService, _) => FindElementCommand.Process(command, treeService)),
-		[ProtocolConstants.Commands.SetProperty] = Complete((command, treeService, _) => SetPropertyCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.Click] = Complete((command, treeService, _) => ClickCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.Focus] = Complete((command, treeService, _) => FocusCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.TypeText] = Complete((command, treeService, _) => TypeTextCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.KeyPress] = Complete((command, _, _) => KeyPressCommand.Process(command)),
-		[ProtocolConstants.Commands.KnownOperation] = Complete((command, treeService, _) => KnownOperationCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.KnownRoutedEvent] = Complete((command, treeService, _) => KnownRoutedEventCommand.Process(command, RequireRoot(treeService))),
-		[ProtocolConstants.Commands.Screenshot] = Complete((command, treeService, _) => ScreenshotCommand.Process(command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Ping] = Handler<PingCommandRequest>((request, command, treeService, _) => PingCommand.Process(request, command, treeService)),
+		[ProtocolConstants.Commands.Invoke] = Handler<InvokeCommandRequest>((request, command, treeService, _) => InvokeCommand.ProcessAsync(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.RaiseEvent] = Handler<RaiseEventCommandRequest>((request, command, treeService, _) => RaiseEventCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.GetVisualTree] = Handler<GetVisualTreeCommandRequest>((request, command, treeService, _) => GetVisualTreeCommand.Process(request, command, treeService)),
+		[ProtocolConstants.Commands.FindElement] = Handler<FindElementCommandRequest>((request, command, treeService, _) => FindElementCommand.Process(request, command, treeService)),
+		[ProtocolConstants.Commands.SetProperty] = Handler<SetPropertyCommandRequest>((request, command, treeService, _) => SetPropertyCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Click] = Handler<ClickCommandRequest>((request, command, treeService, _) => ClickCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Focus] = Handler<FocusCommandRequest>((request, command, treeService, _) => FocusCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.TypeText] = Handler<TypeTextCommandRequest>((request, command, treeService, _) => TypeTextCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.KeyPress] = Handler<KeyPressCommandRequest>((request, command, _, _) => KeyPressCommand.Process(request, command)),
+		[ProtocolConstants.Commands.KnownOperation] = Handler<KnownOperationCommandRequest>((request, command, treeService, _) => KnownOperationCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.KnownRoutedEvent] = Handler<KnownRoutedEventCommandRequest>((request, command, treeService, _) => KnownRoutedEventCommand.Process(request, command, RequireRoot(treeService))),
+		[ProtocolConstants.Commands.Screenshot] = Handler<ScreenshotCommandRequest>((request, command, treeService, _) => ScreenshotCommand.Process(request, command, RequireRoot(treeService))),
 	};
 
 	public static int StartAppDriver(string args)
@@ -196,7 +193,8 @@ public static class AppDriverPayload
 		}
 
 		Log.Info($"Processing {commandKind}", command.Value);
-		await handler(command, treeService, reusableSession).ConfigureAwait(false);
+		var request = DeserializeRequest(handler.RequestType, command);
+		await handler.ExecuteAsync(request, command, treeService, reusableSession).ConfigureAwait(false);
 	}
 
 	internal static string GetCommandKind(Command command)
@@ -210,22 +208,106 @@ public static class AppDriverPayload
 			return false;
 
 		Log.Info($"Processing {commandKind}", command.Value);
-		handler(command, reusableSession);
+		var request = DeserializeRequest(handler.RequestType, command);
+		handler.Execute(request, command, reusableSession);
 		return true;
 	}
 
-	private static PayloadCommandHandler Complete(Action<Command, TreeService, ReusablePipeSession?> handler)
+	private static object DeserializeRequest(Type requestType, Command command)
 	{
-		return (command, treeService, reusableSession) =>
+		return CommandValueReader.Read(requestType, command.Value);
+	}
+
+	private static ICommandHandler Handler<TRequest>(Action<TRequest, Command, TreeService, ReusablePipeSession?> execute)
+	{
+		return Handler<TRequest>((request, command, treeService, reusableSession) =>
 		{
-			handler(command, treeService, reusableSession);
+			execute(request, command, treeService, reusableSession);
 			return Task.CompletedTask;
-		};
+		});
+	}
+
+	private static ICommandHandler Handler<TRequest>(Func<TRequest, Command, TreeService, ReusablePipeSession?, Task> execute)
+	{
+		return new CommandHandler<TRequest>(execute);
+	}
+
+	private static IImmediateCommandHandler Immediate<TRequest>(Action<TRequest, Command, ReusablePipeSession?> execute)
+	{
+		return new ImmediateCommandHandler<TRequest>(execute);
 	}
 
 	private static TreeItem RequireRoot(TreeService treeService)
 	{
 		return treeService.RootTreeItem ?? throw new InvalidOperationException("Unexpected TreeService state: missing root tree item.");
+	}
+
+	private interface ICommandHandler
+	{
+		Type RequestType { get; }
+
+		Task ExecuteAsync(object request, Command command, TreeService treeService, ReusablePipeSession? reusableSession);
+	}
+
+	private interface ICommandHandler<in TRequest> : ICommandHandler
+	{
+		Task ExecuteAsync(TRequest request, Command command, TreeService treeService, ReusablePipeSession? reusableSession);
+	}
+
+	private sealed class CommandHandler<TRequest> : ICommandHandler<TRequest>
+	{
+		private readonly Func<TRequest, Command, TreeService, ReusablePipeSession?, Task> Execute;
+
+		public CommandHandler(Func<TRequest, Command, TreeService, ReusablePipeSession?, Task> execute)
+		{
+			Execute = execute ?? throw new ArgumentNullException(nameof(execute));
+		}
+
+		public Type RequestType => typeof(TRequest);
+
+		public Task ExecuteAsync(TRequest request, Command command, TreeService treeService, ReusablePipeSession? reusableSession)
+		{
+			return Execute(request, command, treeService, reusableSession);
+		}
+
+		public Task ExecuteAsync(object request, Command command, TreeService treeService, ReusablePipeSession? reusableSession)
+		{
+			return ExecuteAsync((TRequest) request, command, treeService, reusableSession);
+		}
+	}
+
+	private interface IImmediateCommandHandler
+	{
+		Type RequestType { get; }
+
+		void Execute(object request, Command command, ReusablePipeSession? reusableSession);
+	}
+
+	private interface IImmediateCommandHandler<in TRequest> : IImmediateCommandHandler
+	{
+		void Execute(TRequest request, Command command, ReusablePipeSession? reusableSession);
+	}
+
+	private sealed class ImmediateCommandHandler<TRequest> : IImmediateCommandHandler<TRequest>
+	{
+		private readonly Action<TRequest, Command, ReusablePipeSession?> ExecuteAction;
+
+		public ImmediateCommandHandler(Action<TRequest, Command, ReusablePipeSession?> execute)
+		{
+			ExecuteAction = execute ?? throw new ArgumentNullException(nameof(execute));
+		}
+
+		public Type RequestType => typeof(TRequest);
+
+		public void Execute(TRequest request, Command command, ReusablePipeSession? reusableSession)
+		{
+			ExecuteAction(request, command, reusableSession);
+		}
+
+		public void Execute(object request, Command command, ReusablePipeSession? reusableSession)
+		{
+			Execute((TRequest) request, command, reusableSession);
+		}
 	}
 
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)

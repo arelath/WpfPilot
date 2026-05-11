@@ -8,7 +8,7 @@ internal static class HelloCommand
 {
 	public const int ProtocolVersion = 1;
 
-	public static void Process(Command command, string pipeName, bool isReusable)
+	public static void Process(HelloCommandRequest request, Command command, string pipeName, bool isReusable)
 	{
 		command.Respond(new HelloCommandResponse(
 			ProtocolVersion,
