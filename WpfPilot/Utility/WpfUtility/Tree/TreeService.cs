@@ -7,15 +7,18 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using WpfPilot.Contracts;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Helpers;
+using WinForms = System.Windows.Forms;
 
 internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 {
@@ -47,6 +50,8 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 		}
 	}
 
+	public bool ContainsWpfTargets { get; private set; }
+
 	public IEnumerable GetChildren(TreeItem treeItem)
 	{
 		if (treeItem.OmitChildren)
@@ -59,22 +64,45 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 
 	public IEnumerable GetChildren(object target)
 	{
-		if (target is not DependencyObject dependencyObject || (target is Visual == false && target is Visual3D == false))
+		if (target is null)
 		{
 			yield break;
 		}
 
-		var childrenCount = VisualTreeHelper.GetChildrenCount(dependencyObject);
-
-		for (var i = 0; i < childrenCount; i++)
+		var bridgeChild = GetHybridBridgeChild(target);
+		if (bridgeChild is not null)
 		{
-			var child = VisualTreeHelper.GetChild(dependencyObject, i);
-			yield return child;
+			yield return bridgeChild;
+			yield break;
+		}
+
+		if (target is DependencyObject dependencyObject && (target is Visual || target is Visual3D))
+		{
+			var childrenCount = VisualTreeHelper.GetChildrenCount(dependencyObject);
+
+			for (var i = 0; i < childrenCount; i++)
+			{
+				var child = VisualTreeHelper.GetChild(dependencyObject, i);
+				yield return child;
+			}
+
+			yield break;
+		}
+
+		if (target is WinForms.Control winFormsControl)
+		{
+			foreach (WinForms.Control? childControl in winFormsControl.Controls)
+			{
+				if (childControl is not null)
+					yield return childControl;
+			}
 		}
 	}
 
 	public TreeItem Construct(object target, TreeItem? parent, bool omitChildren = false)
 	{
+		this.TrackFramework(target);
+
 		var treeItem = target switch
 		{
 			AutomationPeer typedTarget => new AutomationPeerTreeItem(typedTarget, parent, this),
@@ -82,6 +110,8 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 			ResourceDictionary typedTarget => new ResourceDictionaryTreeItem(typedTarget, parent, this),
 			System.Windows.Application typedTarget => new ApplicationTreeItem(typedTarget, parent, this),
 			AppRoots typedTarget => new AppRootsTreeItem(typedTarget, parent, this),
+			WinFormsAppRoots typedTarget => new WinFormsAppRootsTreeItem(typedTarget, parent, this),
+			WinForms.Control typedTarget => new WinFormsControlTreeItem(typedTarget, parent, this),
 			Window typedTarget => new WindowTreeItem(typedTarget, parent, this),
 			Popup typedTarget => new PopupTreeItem(typedTarget, parent, this),
 			System.Windows.Controls.Image typedTarget => new ImageTreeItem(typedTarget, parent, this),
@@ -136,8 +166,9 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 
 			var node = new Dictionary<string, object?>
 			{
-				["TargetId"] = treeItem.Target.GetRefId(),
+				[ProtocolConstants.Properties.TargetId] = treeItem.Target.GetRefId(),
 				["TypeName"] = treeItem.Target.GetType().Name,
+				[ProtocolConstants.Properties.Framework] = GetFrameworkName(treeItem.Target),
 				["Properties"] = propertyDict,
 				["ParentId"] = parent?.Target?.GetRefId(),
 				["ChildIds"] = treeItem.Children.Select(x => x.Target.GetRefId().ToString()).ToArray(),
@@ -174,6 +205,40 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 		}
 
 		return new DependencyObjectTreeItem(dependencyObject, parent, this);
+	}
+
+	private void TrackFramework(object target)
+	{
+		if (target is AppRoots || target is DependencyObject || target is System.Windows.Application)
+			this.ContainsWpfTargets = true;
+	}
+
+	private static object? GetHybridBridgeChild(object target)
+	{
+		var typeName = target.GetType().FullName;
+		if (!string.Equals(typeName, "System.Windows.Forms.Integration.ElementHost", StringComparison.Ordinal) &&
+			!string.Equals(typeName, "System.Windows.Forms.Integration.WindowsFormsHost", StringComparison.Ordinal))
+		{
+			return null;
+		}
+
+		return target.GetType()
+			.GetProperty("Child", BindingFlags.Instance | BindingFlags.Public)
+			?.GetValue(target);
+	}
+
+	private static string GetFrameworkName(object target)
+	{
+		return target switch
+		{
+			WinForms.Control => "WinForms",
+			WinFormsAppRoots => "WinForms",
+			AppRoots appRoots when appRoots.WinForms.Count > 0 => "Hybrid",
+			AppRoots => "WPF",
+			System.Windows.Application => "WPF",
+			DependencyObject => "WPF",
+			_ => "Unknown",
+		};
 	}
 
 	public void Dispose()

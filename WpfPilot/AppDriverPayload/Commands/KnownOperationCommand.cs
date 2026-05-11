@@ -1,6 +1,7 @@
 namespace WpfPilot.AppDriverPayload.Commands;
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -8,6 +9,7 @@ using WpfPilot.Contracts;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
+using WinForms = System.Windows.Forms;
 
 internal static class KnownOperationCommand
 {
@@ -24,30 +26,44 @@ internal static class KnownOperationCommand
 		switch (operation)
 		{
 			case "Focus":
-				command.Respond(StandardIpcResponse.Succeeded(target is UIElement uiElement && uiElement.Focus()));
+				command.Respond(StandardIpcResponse.Succeeded(Focus(target)));
 				return;
 			case "BringIntoView":
+				if (target is WinForms.Control winFormsControl)
+				{
+					ScrollIntoView(winFormsControl);
+					command.Respond(StandardIpcResponse.Succeeded());
+					return;
+				}
+
 				InvokeNoArg(target, "BringIntoView");
 				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Select":
-				SetBooleanPropertyOrInvoke(target, "IsSelected", true, operation);
+				if (target is WinForms.Control selectableControl)
+				{
+					selectableControl.Select();
+					command.Respond(StandardIpcResponse.Succeeded());
+					return;
+				}
+
+				SetBooleanPropertyOrInvoke(target, new[] { "IsSelected" }, true, operation);
 				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Expand":
-				SetBooleanPropertyOrInvoke(target, "IsExpanded", true, operation);
+				SetBooleanPropertyOrInvoke(target, new[] { "IsExpanded" }, true, operation);
 				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Collapse":
-				SetBooleanPropertyOrInvoke(target, "IsExpanded", false, operation);
+				SetBooleanPropertyOrInvoke(target, new[] { "IsExpanded" }, false, operation);
 				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Check":
-				SetBooleanPropertyOrInvoke(target, "IsChecked", true, operation);
+				SetBooleanPropertyOrInvoke(target, new[] { "IsChecked", "Checked" }, true, operation);
 				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			case "Uncheck":
-				SetBooleanPropertyOrInvoke(target, "IsChecked", false, operation);
+				SetBooleanPropertyOrInvoke(target, new[] { "IsChecked", "Checked" }, false, operation);
 				command.Respond(StandardIpcResponse.Succeeded());
 				return;
 			default:
@@ -55,13 +71,32 @@ internal static class KnownOperationCommand
 		}
 	}
 
-	private static void SetBooleanPropertyOrInvoke(object target, string propertyName, bool value, string methodName)
+	private static bool Focus(object target)
 	{
-		var property = target.GetType().GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-		if (property?.CanWrite == true && (property.PropertyType == typeof(bool) || property.PropertyType == typeof(bool?)))
+		return target switch
 		{
-			property.SetValue(target, value);
-			return;
+			UIElement uiElement => uiElement.Focus(),
+			WinForms.Control winFormsControl => winFormsControl.Focus(),
+			_ => false,
+		};
+	}
+
+	private static void ScrollIntoView(WinForms.Control control)
+	{
+		if (control.Parent is WinForms.ScrollableControl scrollableControl)
+			scrollableControl.ScrollControlIntoView(control);
+	}
+
+	private static void SetBooleanPropertyOrInvoke(object target, IReadOnlyList<string> propertyNames, bool value, string methodName)
+	{
+		foreach (var propertyName in propertyNames)
+		{
+			var property = target.GetType().GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+			if (property?.CanWrite == true && (property.PropertyType == typeof(bool) || property.PropertyType == typeof(bool?)))
+			{
+				property.SetValue(target, value);
+				return;
+			}
 		}
 
 		InvokeNoArg(target, methodName);

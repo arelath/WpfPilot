@@ -3,8 +3,11 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Forms.Integration;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Drawing = System.Drawing;
+using WinForms = System.Windows.Forms;
 
 public partial class MainWindow : Window
 {
@@ -13,6 +16,7 @@ public partial class MainWindow : Window
 	public MainWindow()
 	{
 		InitializeComponent();
+		BuildHostedWinFormsControls();
 
 		delayedRevealTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2000) };
 		delayedRevealTimer.Tick += DelayedRevealTimer_Tick;
@@ -135,5 +139,68 @@ public partial class MainWindow : Window
 	private void ThrowException_Click(object sender, RoutedEventArgs e)
 	{
 		throw new InvalidOperationException("Oh no an unhandled exception!");
+	}
+
+	private void BuildHostedWinFormsControls()
+	{
+		var panel = new WinForms.Panel
+		{
+			Name = "HostedWinFormsPanel",
+			Size = new Drawing.Size(220, 132),
+		};
+
+		var textBox = new WinForms.TextBox
+		{
+			Name = "HostedWinFormsTextBox",
+			Location = new Drawing.Point(8, 8),
+			Width = 190,
+		};
+		textBox.TextChanged += (_, _) =>
+		{
+			EventDisplay.Text = $"HostedWinFormsTextBox_TextChanged: {textBox.Text}";
+		};
+
+		var checkBox = new WinForms.CheckBox
+		{
+			Name = "HostedWinFormsCheckBox",
+			Text = "Hosted CheckBox",
+			Location = new Drawing.Point(8, 42),
+			AutoSize = true,
+		};
+		checkBox.CheckedChanged += (_, _) =>
+		{
+			EventDisplay.Text = checkBox.Checked
+				? "HostedWinFormsCheckBox_CheckedChanged: checked"
+				: "HostedWinFormsCheckBox_CheckedChanged: unchecked";
+		};
+
+		var button = new WinForms.Button
+		{
+			Name = "HostedWinFormsButton",
+			Text = "Hosted Button",
+			Location = new Drawing.Point(8, 78),
+			AutoSize = true,
+		};
+		button.Click += (_, _) =>
+		{
+			EventDisplay.Text = "HostedWinFormsButton_Click event triggered.";
+		};
+
+		panel.Controls.Add(textBox);
+		panel.Controls.Add(checkBox);
+		panel.Controls.Add(button);
+
+		var host = new WindowsFormsHost
+		{
+			Name = "WinFormsHostIsland",
+			Width = 230,
+			Height = 142,
+			Margin = new Thickness(280, 236, 0, 0),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Child = panel,
+		};
+
+		RootGrid.Children.Add(host);
 	}
 }

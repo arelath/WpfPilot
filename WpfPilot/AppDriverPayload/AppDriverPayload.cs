@@ -53,7 +53,7 @@ public static class AppDriverPayload
 
 		var testRun = RunOnUIThread(_ => { });
 		if (testRun == UIThreadRunResult.Unable)
-			Exit("Injected into a non-UI thread. This could happen if the app has a boot up screen phase, or the like.");
+			Exit("Injected into a process without a supported WPF or WinForms UI root. This could happen if the app has a boot up screen phase, or the like.");
 
 		try
 		{
@@ -62,7 +62,8 @@ public static class AppDriverPayload
 
 			RunOnUIThread(_ =>
 			{
-				Application.Current.DispatcherUnhandledException += ExceptionLog.DispatchHandler($"{pipeName}-crash.txt");
+				if (Application.Current is not null)
+					Application.Current.DispatcherUnhandledException += ExceptionLog.DispatchHandler($"{pipeName}-crash.txt");
 			});
 			AppDomain.CurrentDomain.UnhandledException += ExceptionLog.Handler($"{pipeName}-crash.txt");
 		}
@@ -146,7 +147,8 @@ public static class AppDriverPayload
 			var treeService = new TreeService(propNames ?? new HashSet<string>());
 			treeService.Construct(rootObject, null, omitChildren: false);
 
-			AppHooks.EnsureHooked();
+			if (treeService.ContainsWpfTargets)
+				AppHooks.EnsureHooked();
 
 			try
 			{

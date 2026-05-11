@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using WinForms = System.Windows.Forms;
 
 internal static class ThreadUtility
 {
@@ -17,11 +18,7 @@ internal static class ThreadUtility
 
 		foreach (var target in FindApplicationRoots())
 		{
-			if (target.Dispatcher.CheckAccess())
-				action(target.Roots);
-			else
-				target.Dispatcher.Invoke(() => action(target.Roots));
-
+			target.Invoke(() => action(target.Roots));
 			return UIThreadRunResult.Finished;
 		}
 
@@ -34,18 +31,7 @@ internal static class ThreadUtility
 
 		foreach (var target in FindApplicationRoots())
 		{
-			if (target.Dispatcher.CheckAccess())
-			{
-				await action(target.Roots);
-				return UIThreadRunResult.Finished;
-			}
-
-			var actionTask = await target.Dispatcher
-				.InvokeAsync(() => action(target.Roots))
-				.Task
-				.ConfigureAwait(false);
-
-			await actionTask.ConfigureAwait(false);
+			await target.InvokeAsync(() => action(target.Roots)).ConfigureAwait(false);
 			return UIThreadRunResult.Finished;
 		}
 
@@ -96,6 +82,7 @@ internal static class ThreadUtility
 
 	private static IEnumerable<UIThreadTarget> FindApplicationRoots()
 	{
+		var winForms = GetOpenForms();
 		var presentationSources = GetPresentationSources();
 		foreach (var presentationSource in presentationSources)
 		{
@@ -118,7 +105,35 @@ internal static class ThreadUtility
 				.OfType<Visual>()
 				.ToList();
 
-			yield return new UIThreadTarget(dispatcher, new AppRoots(app, roots));
+			yield return UIThreadTarget.FromDispatcher(dispatcher, new AppRoots(app, roots, winForms));
+		}
+
+		if (winForms.Count == 0)
+			yield break;
+
+		var winFormsRoot = winForms.Count == 1 ? (object) winForms[0] : new WinFormsAppRoots(winForms);
+		foreach (var form in winForms)
+		{
+			if (form.IsDisposed || !form.IsHandleCreated)
+				continue;
+
+			yield return UIThreadTarget.FromWinFormsControl(form, winFormsRoot);
+		}
+	}
+
+	private static IReadOnlyList<WinForms.Form> GetOpenForms()
+	{
+		try
+		{
+			return WinForms.Application.OpenForms
+				.Cast<WinForms.Form?>()
+				.Where(form => form is not null && !form.IsDisposed)
+				.Cast<WinForms.Form>()
+				.ToArray();
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+		{
+			return Array.Empty<WinForms.Form>();
 		}
 	}
 
@@ -143,13 +158,100 @@ internal static class ThreadUtility
 
 	private sealed class UIThreadTarget
 	{
-		public UIThreadTarget(Dispatcher dispatcher, AppRoots roots)
+		private readonly Action<Action> invoke;
+		private readonly Func<Func<Task>, Task> invokeAsync;
+
+		private UIThreadTarget(
+			object roots,
+			Action<Action> invoke,
+			Func<Func<Task>, Task> invokeAsync)
 		{
-			Dispatcher = dispatcher;
 			Roots = roots;
+			this.invoke = invoke;
+			this.invokeAsync = invokeAsync;
 		}
 
-		public Dispatcher Dispatcher { get; }
-		public AppRoots Roots { get; }
+		public object Roots { get; }
+
+		public static UIThreadTarget FromDispatcher(Dispatcher dispatcher, object roots)
+		{
+			return new UIThreadTarget(
+				roots,
+				action =>
+				{
+					if (dispatcher.CheckAccess())
+						action();
+					else
+						dispatcher.Invoke(action);
+				},
+				async action =>
+				{
+					if (dispatcher.CheckAccess())
+					{
+						await action().ConfigureAwait(false);
+						return;
+					}
+
+					var actionTask = await dispatcher
+						.InvokeAsync(action)
+						.Task
+						.ConfigureAwait(false);
+
+					await actionTask.ConfigureAwait(false);
+				});
+		}
+
+		public static UIThreadTarget FromWinFormsControl(WinForms.Control control, object roots)
+		{
+			return new UIThreadTarget(
+				roots,
+				action =>
+				{
+					if (control.IsDisposed)
+						return;
+
+					if (control.InvokeRequired)
+						control.Invoke(action);
+					else
+						action();
+				},
+				async action =>
+				{
+					if (control.IsDisposed)
+						return;
+
+					if (!control.InvokeRequired)
+					{
+						await action().ConfigureAwait(false);
+						return;
+					}
+
+					var taskSource = new TaskCompletionSource<Task>();
+					control.BeginInvoke(new Action(() =>
+					{
+						try
+						{
+							taskSource.SetResult(action());
+						}
+						catch (Exception ex)
+						{
+							taskSource.SetException(ex);
+						}
+					}));
+
+					var actionTask = await taskSource.Task.ConfigureAwait(false);
+					await actionTask.ConfigureAwait(false);
+				});
+		}
+
+		public void Invoke(Action action)
+		{
+			this.invoke(action);
+		}
+
+		public Task InvokeAsync(Func<Task> action)
+		{
+			return this.invokeAsync(action);
+		}
 	}
 }

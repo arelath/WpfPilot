@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WpfPilot.ExampleApp\WpfPilot.ExampleApp.csproj" />
+    <ProjectReference Include="..\WpfPilot.WinFormsExampleApp\WpfPilot.WinFormsExampleApp.csproj" />
     <ProjectReference Include="..\WpfPilot.Injector\WpfPilot.Injector.csproj" />
     <ProjectReference Include="..\WpfPilot\WpfPilot.csproj" />
   </ItemGroup>

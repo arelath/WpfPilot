@@ -43,16 +43,27 @@ public sealed class WpfProcess
 
 		FileVersionInfo systemRuntimeVersion = null;
 		FileVersionInfo wpfGFXVersion = null;
+		FileVersionInfo winFormsVersion = null;
 
 		foreach (var module in modules)
 		{
-			if (module.szModule.StartsWith("wpfgfx_", StringComparison.OrdinalIgnoreCase))
+			if (module.szModule.StartsWith("wpfgfx_", StringComparison.OrdinalIgnoreCase) ||
+				module.szModule.Equals("PresentationFramework.dll", StringComparison.OrdinalIgnoreCase))
+			{
 				wpfGFXVersion = FileVersionInfo.GetVersionInfo(module.szExePath);
+			}
 			else if (module.szModule.StartsWith("System.Runtime.dll", StringComparison.OrdinalIgnoreCase))
+			{
 				systemRuntimeVersion = FileVersionInfo.GetVersionInfo(module.szExePath);
+			}
+			else if (module.szModule.Equals("System.Windows.Forms.dll", StringComparison.OrdinalIgnoreCase) ||
+				module.szModule.Equals("System.Windows.Forms.Primitives.dll", StringComparison.OrdinalIgnoreCase))
+			{
+				winFormsVersion = FileVersionInfo.GetVersionInfo(module.szExePath);
+			}
 		}
 
-		var relevantVersionInfo = systemRuntimeVersion ?? wpfGFXVersion;
+		var relevantVersionInfo = systemRuntimeVersion ?? wpfGFXVersion ?? winFormsVersion;
 		if (relevantVersionInfo is null)
 			return "netframework";
 

@@ -6,6 +6,7 @@ using WpfPilot.Contracts;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
+using WinForms = System.Windows.Forms;
 
 internal static class FocusCommand
 {
@@ -18,8 +19,14 @@ internal static class FocusCommand
 			return;
 		}
 
+		if (target is WinForms.Control winFormsControl)
+		{
+			command.Respond(StandardIpcResponse.Succeeded(winFormsControl.Focus()));
+			return;
+		}
+
 		if (target is not UIElement uiElement)
-			throw new InvalidOperationException("Focus is only supported on UIElement targets.");
+			throw new InvalidOperationException("Focus is only supported on UIElement or WinForms Control targets.");
 
 		command.Respond(StandardIpcResponse.Succeeded(uiElement.Focus()));
 	}

@@ -112,6 +112,8 @@ public sealed class LiveProcessSnapshotSource : IProcessSnapshotSource
 		return moduleNames.Any(x =>
 			x.StartsWith("wpfgfx_", StringComparison.OrdinalIgnoreCase) ||
 			x.Equals("PresentationFramework.dll", StringComparison.OrdinalIgnoreCase) ||
-			x.Equals("WindowsBase.dll", StringComparison.OrdinalIgnoreCase));
+			x.Equals("WindowsBase.dll", StringComparison.OrdinalIgnoreCase) ||
+			x.Equals("System.Windows.Forms.dll", StringComparison.OrdinalIgnoreCase) ||
+			x.Equals("System.Windows.Forms.Primitives.dll", StringComparison.OrdinalIgnoreCase));
 	}
 }

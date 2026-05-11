@@ -33,6 +33,7 @@ public static class ProtocolConstants
 		public const string Error = "Error";
 		public const string EventName = "EventName";
 		public const string Format = "Format";
+		public const string Framework = "Framework";
 		public const string GetRoutedEventArgs = "GetRoutedEventArgs";
 		public const string IntervalMs = "IntervalMs";
 		public const string Kind = "Kind";

@@ -77,6 +77,7 @@ public sealed class VisualTreeSnapshotDelta
 	{
 		return string.Equals(left.TargetId, right.TargetId, StringComparison.Ordinal) &&
 			string.Equals(left.TypeName, right.TypeName, StringComparison.Ordinal) &&
+			string.Equals(left.Framework, right.Framework, StringComparison.Ordinal) &&
 			string.Equals(left.ParentId, right.ParentId, StringComparison.Ordinal) &&
 			left.ChildIds.SequenceEqual(right.ChildIds, StringComparer.Ordinal) &&
 			PropertiesEqual(left.Properties, right.Properties);

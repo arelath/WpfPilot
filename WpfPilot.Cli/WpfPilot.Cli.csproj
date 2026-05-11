@@ -17,9 +17,9 @@
   </ItemGroup>
 
   <Target Name="BuildWpfPilotCliPayloads">
-    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net461" />
-    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=netcoreapp3.1" />
-    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net5.0-windows" />
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net461" RemoveProperties="OutputPath;PublishDir" />
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=netcoreapp3.1" RemoveProperties="OutputPath;PublishDir" />
+    <MSBuild Projects="..\WpfPilot\WpfPilot.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net5.0-windows" RemoveProperties="OutputPath;PublishDir" />
   </Target>
 
   <Target Name="CopyWpfPilotCliPayloads" AfterTargets="Build" DependsOnTargets="BuildWpfPilotCliPayloads">

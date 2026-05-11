@@ -24,6 +24,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WpfPilot.Tests", "WpfPilot.
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WpfPilot.ExampleApp", "WpfPilot.ExampleApp\WpfPilot.ExampleApp.csproj", "{162F7FF6-D88C-4CDA-8F3D-306D1C22462C}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WpfPilot.WinFormsExampleApp", "WpfPilot.WinFormsExampleApp\WpfPilot.WinFormsExampleApp.csproj", "{B2B1682C-D44E-4F6E-8A49-A7297333273E}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WpfPilot.Injector", "WpfPilot.Injector\WpfPilot.Injector.csproj", "{232EB0FA-860E-447A-9259-517EE82CE548}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WpfPilot.InjectionDll", "WpfPilot.InjectionDll\WpfPilot.InjectionDll.vcxproj", "{1E16FD0C-92AA-403D-B949-1F19B96DD3CE}"
@@ -66,6 +68,15 @@ Global
 		{162F7FF6-D88C-4CDA-8F3D-306D1C22462C}.Release|x86.Build.0 = Release|x86
 		{162F7FF6-D88C-4CDA-8F3D-306D1C22462C}.Release|x64.ActiveCfg = Release|x64
 		{162F7FF6-D88C-4CDA-8F3D-306D1C22462C}.Release|x64.Build.0 = Release|x64
+
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Debug|x86.ActiveCfg = Debug|x86
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Debug|x86.Build.0 = Debug|x86
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Debug|x64.ActiveCfg = Debug|x64
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Debug|x64.Build.0 = Debug|x64
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Release|x86.ActiveCfg = Release|x86
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Release|x86.Build.0 = Release|x86
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Release|x64.ActiveCfg = Release|x64
+		{B2B1682C-D44E-4F6E-8A49-A7297333273E}.Release|x64.Build.0 = Release|x64
 
 		{232EB0FA-860E-447A-9259-517EE82CE548}.Debug|x86.ActiveCfg = Debug|x86
 		{232EB0FA-860E-447A-9259-517EE82CE548}.Debug|x86.Build.0 = Debug|x86

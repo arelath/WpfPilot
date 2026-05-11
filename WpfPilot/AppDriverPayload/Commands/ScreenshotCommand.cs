@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -9,6 +10,9 @@ using WpfPilot.Contracts;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
+using Drawing = System.Drawing;
+using DrawingImaging = System.Drawing.Imaging;
+using WinForms = System.Windows.Forms;
 
 internal static class ScreenshotCommand
 {
@@ -45,6 +49,9 @@ internal static class ScreenshotCommand
 				return null;
 			}
 
+			if (target is WinForms.Control winFormsControl)
+				return Base64WinFormsScreenshot(winFormsControl, format);
+
 			var uiElement = target as UIElement;
 
 			// Small hack: when the target is an `Application`, we screenshot the main window instead.
@@ -62,7 +69,17 @@ internal static class ScreenshotCommand
 		}
 		else
 		{
-			return Base64Screenshot(Application.Current.MainWindow, format);
+			if (Application.Current?.MainWindow is UIElement mainWindow)
+				return Base64Screenshot(mainWindow, format);
+
+			if (appRoot.Target is WinForms.Control rootWinFormsControl)
+				return Base64WinFormsScreenshot(rootWinFormsControl, format);
+
+			var childWinFormsControl = appRoot.Children.Select(x => x.Target).OfType<WinForms.Control>().FirstOrDefault();
+			if (childWinFormsControl is not null)
+				return Base64WinFormsScreenshot(childWinFormsControl, format);
+
+			return null;
 		}
 	}
 
@@ -125,6 +142,18 @@ internal static class ScreenshotCommand
 		}
 	}
 
+	private static string Base64WinFormsScreenshot(WinForms.Control control, string encoding)
+	{
+		var width = Math.Max(1, control.Width);
+		var height = Math.Max(1, control.Height);
+
+		using var bitmap = new Drawing.Bitmap(width, height);
+		control.DrawToBitmap(bitmap, new Drawing.Rectangle(0, 0, width, height));
+		using var stream = new MemoryStream();
+		bitmap.Save(stream, GetDrawingImageFormat(encoding));
+		return Convert.ToBase64String(stream.ToArray());
+	}
+
 	private static BitmapEncoder AbstractEncoderFactoryBaseCoreDataMethodGeneratorFlyWeightSingletonNetBeans(string? format)
 	{
 		return format switch
@@ -133,6 +162,18 @@ internal static class ScreenshotCommand
 			"bmp" => new BmpBitmapEncoder(),
 			"gif" => new GifBitmapEncoder(),
 			"jpg" or "jpeg" => new JpegBitmapEncoder(),
+			_ => throw new ArgumentException($"Unsupported format: {format}"),
+		};
+	}
+
+	private static DrawingImaging.ImageFormat GetDrawingImageFormat(string? format)
+	{
+		return format switch
+		{
+			"png" => DrawingImaging.ImageFormat.Png,
+			"bmp" => DrawingImaging.ImageFormat.Bmp,
+			"gif" => DrawingImaging.ImageFormat.Gif,
+			"jpg" or "jpeg" => DrawingImaging.ImageFormat.Jpeg,
 			_ => throw new ArgumentException($"Unsupported format: {format}"),
 		};
 	}

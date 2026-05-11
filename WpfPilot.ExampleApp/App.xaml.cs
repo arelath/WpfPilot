@@ -61,6 +61,7 @@ public partial class App : Application
 	{
 		var mainWindow = new MainWindow();
 		MainWindow = mainWindow;
+		ShutdownMode = ShutdownMode.OnMainWindowClose;
 		if (splashScreen is not null)
 		{
 			mainWindow.ContentRendered += (_, _) =>

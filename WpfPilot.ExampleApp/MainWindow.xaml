@@ -6,7 +6,7 @@
 		xmlns:local="clr-namespace:WpfPilot.ExampleApp"
 		mc:Ignorable="d"
 		Title="ExampleApp" Height="600" Width="800">
-	<Grid>
+	<Grid x:Name="RootGrid">
 		<TextBox Name="EventDisplay" Height="30" Width="200" Text="Event Displayer" Margin="18,378,582,26"></TextBox>
 		<Button x:Name="HelloWorldButton" Height="40" Width="120" Margin="280,99,400,295" Content="Click here" Click="HelloWorldButton_Click" MouseDoubleClick="HelloWorldButton_DoubleClick" MouseRightButtonDown="HelloWorldButton_RightClick" ToolTipOpening="HelloWorldButton_ToolTipOpening">
 			<Button.ToolTip>

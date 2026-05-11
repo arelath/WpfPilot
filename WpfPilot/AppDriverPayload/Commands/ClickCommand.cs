@@ -11,11 +11,13 @@ using System.Windows.Media;
 using WpfPilot.AppDriverPayload;
 using WpfPilot.Contracts;
 using WpfPilot.Utility;
+using WpfPilot.Utility.WindowsAPI;
 using WpfPilot.Utility.WpfUtility;
 using WpfPilot.Utility.WpfUtility.Helpers;
 using WpfPilot.Utility.WpfUtility.SelectionHighlight;
 using WpfPilot.Utility.WpfUtility.Tree;
 using static WpfPilot.Interop.NamedPipeServer;
+using WinForms = System.Windows.Forms;
 
 internal static class ClickCommand
 {
@@ -35,6 +37,13 @@ internal static class ClickCommand
 		var mouseButtonString = request.MouseButton;
 		if (mouseButtonString != "Right" && mouseButtonString != "Left")
 			throw new ArgumentException($"Invalid MouseButton `{mouseButtonString}`. Expected `Left` or `Right`.");
+
+		if (target is WinForms.Control winFormsControl)
+		{
+			ClickWinFormsControl(winFormsControl, mouseButtonString);
+			command.Respond(StandardIpcResponse.Succeeded());
+			return;
+		}
 
 		var targetUIElement = target as UIElement;
 
@@ -74,6 +83,56 @@ internal static class ClickCommand
 		}
 
 		command.Respond(StandardIpcResponse.Succeeded());
+	}
+
+	private static void ClickWinFormsControl(WinForms.Control control, string mouseButtonString)
+	{
+		control.Focus();
+
+		if (mouseButtonString == "Left" && TryPerformWinFormsClick(control))
+			return;
+
+		SendWinFormsMouseClick(control, mouseButtonString);
+	}
+
+	private static bool TryPerformWinFormsClick(WinForms.Control control)
+	{
+		var performClick = control.GetType().GetMethod("PerformClick", BindingFlags.Instance | BindingFlags.Public);
+		if (performClick is not null && control.CanSelect)
+		{
+			performClick.Invoke(control, null);
+			return true;
+		}
+
+		var onClick = control.GetType().GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
+		if (onClick is not null && !control.CanSelect)
+		{
+			onClick.Invoke(control, new object[] { EventArgs.Empty });
+			return true;
+		}
+
+		return false;
+	}
+
+	private static void SendWinFormsMouseClick(WinForms.Control control, string mouseButtonString)
+	{
+		const uint wmLeftButtonDown = 0x0201;
+		const uint wmLeftButtonUp = 0x0202;
+		const uint wmRightButtonDown = 0x0204;
+		const uint wmRightButtonUp = 0x0205;
+		const int mkLeftButton = 0x0001;
+		const int mkRightButton = 0x0002;
+
+		var downMessage = mouseButtonString == "Left" ? wmLeftButtonDown : wmRightButtonDown;
+		var upMessage = mouseButtonString == "Left" ? wmLeftButtonUp : wmRightButtonUp;
+		var buttonFlag = mouseButtonString == "Left" ? mkLeftButton : mkRightButton;
+		var x = Math.Max(0, control.Width / 2);
+		var y = Math.Max(0, control.Height / 2);
+		var coordinates = new IntPtr((y << 16) | (x & 0xFFFF));
+
+		var handle = control.Handle;
+		User32.SendMessage(handle, downMessage, new IntPtr(buttonFlag), coordinates);
+		User32.SendMessage(handle, upMessage, IntPtr.Zero, coordinates);
 	}
 
 	private static void DoClick(RoutedEvent routedEvent, UIElement source, MouseButton mouseButton, IReadOnlyList<UIElement> targets)

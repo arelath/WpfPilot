@@ -318,8 +318,6 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		public CliStreamConnection(NamedPipeClientStream pipe, IReadOnlyDictionary<string, object> command, int timeoutMs)
 		{
 			Pipe = pipe ?? throw new ArgumentNullException(nameof(pipe));
-			Reader = new StreamReader(Pipe);
-			Writer = new StreamWriter(Pipe);
 			Send(command);
 			InitialResponse = ReadRequiredDirect(timeoutMs);
 			ReaderThread = new Thread(ReadLoop)
@@ -333,16 +331,14 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		public void Dispose()
 		{
 			Incoming.CompleteAdding();
-			DisposeIgnoringPipeClosure(Writer);
-			DisposeIgnoringPipeClosure(Reader);
 			DisposeIgnoringPipeClosure(Pipe);
 			ReaderThread.Join(100);
 		}
 
 		public dynamic? ReadNext(int timeoutMs)
 		{
-			var raw = ReadRaw(timeoutMs);
-			return raw is null ? null : MessagePacker.Unpack(raw);
+			var frame = ReadFrame(timeoutMs);
+			return frame.HasFrame ? frame.Message : null;
 		}
 
 		public dynamic? Stop(string subscriptionId, int timeoutMs)
@@ -364,18 +360,16 @@ public sealed class CliAppSession : ICliStreamingAppSession
 
 		private void Send(IReadOnlyDictionary<string, object> command)
 		{
-			Writer.Write(MessagePacker.Pack(command));
-			Writer.Write('\n');
-			Writer.Flush();
+			MessagePacker.WriteFrame(Pipe, command);
 		}
 
 		private dynamic ReadRequired(int timeoutMs)
 		{
-			var raw = ReadRaw(timeoutMs);
-			if (raw == null)
+			var frame = ReadFrame(timeoutMs);
+			if (!frame.HasFrame)
 				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
 
-			var response = MessagePacker.Unpack(raw);
+			var response = frame.Message!;
 			var error = GetResponseValue(response, ProtocolConstants.Properties.Error);
 			if (error is not null)
 				throw new InvalidOperationException($"An error response was received from the app.\n{error}");
@@ -383,24 +377,24 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			return response;
 		}
 
-		private string? ReadRaw(int timeoutMs)
+		private MessagePacker.MessageFrame ReadFrame(int timeoutMs)
 		{
-			if (Incoming.TryTake(out var raw, timeoutMs))
-				return raw;
+			if (Incoming.TryTake(out var frame, timeoutMs))
+				return frame;
 
 			if (Incoming.IsCompleted)
-				return null;
+				return MessagePacker.MessageFrame.None;
 
 			throw new TimeoutException("The operation has timed out.");
 		}
 
 		private dynamic ReadRequiredDirect(int timeoutMs)
 		{
-			var raw = ReadRawDirect(timeoutMs);
-			if (raw == null)
+			var frame = ReadFrameDirect(timeoutMs);
+			if (!frame.HasFrame)
 				throw new InvalidOperationException("Failed to read response from the app. This is usually caused by the app crashing.");
 
-			var response = MessagePacker.Unpack(raw);
+			var response = frame.Message!;
 			var error = GetResponseValue(response, ProtocolConstants.Properties.Error);
 			if (error is not null)
 				throw new InvalidOperationException($"An error response was received from the app.\n{error}");
@@ -408,9 +402,9 @@ public sealed class CliAppSession : ICliStreamingAppSession
 			return response;
 		}
 
-		private string? ReadRawDirect(int timeoutMs)
+		private MessagePacker.MessageFrame ReadFrameDirect(int timeoutMs)
 		{
-			var readTask = System.Threading.Tasks.Task.Run(() => Reader.ReadLine());
+			var readTask = System.Threading.Tasks.Task.Run(() => MessagePacker.ReadFrame(Pipe));
 			var completedTask = System.Threading.Tasks.Task.WhenAny(readTask, System.Threading.Tasks.Task.Delay(timeoutMs)).ConfigureAwait(false).GetAwaiter().GetResult();
 			if (completedTask == readTask)
 				return readTask.ConfigureAwait(false).GetAwaiter().GetResult();
@@ -422,9 +416,14 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		{
 			try
 			{
-				string? raw;
-				while ((raw = Reader.ReadLine()) is not null)
-					Incoming.Add(raw);
+				while (true)
+				{
+					var frame = MessagePacker.ReadFrame(Pipe);
+					if (!frame.HasFrame)
+						break;
+
+					Incoming.Add(frame);
+				}
 			}
 			catch (ObjectDisposedException)
 			{
@@ -468,9 +467,7 @@ public sealed class CliAppSession : ICliStreamingAppSession
 		}
 
 		private NamedPipeClientStream Pipe { get; }
-		private StreamReader Reader { get; }
-		private StreamWriter Writer { get; }
-		private BlockingCollection<string> Incoming { get; } = new BlockingCollection<string>();
+		private BlockingCollection<MessagePacker.MessageFrame> Incoming { get; } = new BlockingCollection<MessagePacker.MessageFrame>();
 		private Thread ReaderThread { get; }
 	}
 }

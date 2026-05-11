@@ -84,22 +84,27 @@ public class Element
 
 	public virtual Element Focus()
 	{
-		return Invoke<UIElement>(element => element.Focus());
+		TryFixStaleElementIfNecessary();
+		dynamic? GetResponse() => Channel.GetResponse(new FocusCommandRequest(TargetId));
+		RetryIfStale(GetResponse);
+
+		OnAction();
+		return this;
 	}
 
 	public virtual Element Select()
 	{
-		return SetProperty("IsSelected", true);
+		return DoKnownOperation("Select");
 	}
 
 	public virtual Element Expand()
 	{
-		return SetProperty("IsExpanded", true);
+		return DoKnownOperation("Expand");
 	}
 
 	public virtual Element Collapse()
 	{
-		return SetProperty("IsExpanded", false);
+		return DoKnownOperation("Collapse");
 	}
 
 	public virtual Element SelectText(string text)
@@ -121,26 +126,24 @@ public class Element
 
 	public virtual Element Check()
 	{
-		return SetProperty("IsChecked", true);
+		return DoKnownOperation("Check");
 	}
 
 	public virtual Element Uncheck()
 	{
-		return SetProperty("IsChecked", false);
+		return DoKnownOperation("Uncheck");
 	}
 
 	public virtual Element ScrollIntoView()
 	{
-		return Invoke<FrameworkElement>(element => element.BringIntoView());
+		return DoKnownOperation("BringIntoView");
 	}
 
 	public virtual Element Type(string text)
 	{
-		// Many controls don't require focus to be set before typing, but some do.
-		Invoke<UIElement>(element => element.Focus());
-
-		Expression<Action<UIElement>> code = _ => KeyboardInput.Type(text);
-		var response = Channel.GetResponse(new InvokeCommandRequest(TargetId, Eval.SerializeCode(code)));
+		TryFixStaleElementIfNecessary();
+		dynamic? GetResponse() => Channel.GetResponse(new TypeTextCommandRequest(text, TargetId));
+		RetryIfStale(GetResponse);
 
 		OnAction();
 		return this;
@@ -587,6 +590,16 @@ public class Element
 	{
 		TryFixStaleElementIfNecessary();
 		dynamic? GetResponse() => Channel.GetResponse(new ClickCommandRequest(TargetId, mouseButton));
+		RetryIfStale(GetResponse);
+
+		OnAction();
+		return this;
+	}
+
+	private Element DoKnownOperation(string operation)
+	{
+		TryFixStaleElementIfNecessary();
+		dynamic? GetResponse() => Channel.GetResponse(new KnownOperationCommandRequest(TargetId, operation));
 		RetryIfStale(GetResponse);
 
 		OnAction();

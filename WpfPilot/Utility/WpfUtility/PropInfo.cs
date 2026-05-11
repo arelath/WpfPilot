@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using Newtonsoft.Json.Linq;
 using WpfPilot.Utility.WpfUtility.Helpers;
+using WinForms = System.Windows.Forms;
 
 internal static class PropInfo
 {
@@ -126,8 +127,24 @@ internal static class PropInfo
 	{
 		AddResourceKey(obj, propNames, properties, addedPropertyNames);
 		AddToStringValue(obj, propNames, properties, addedPropertyNames);
+		AddWinFormsCompatibilityProperties(obj, propNames, properties, addedPropertyNames);
 		AddAutomationPeerProperties(obj, propNames, properties, addedPropertyNames);
 		AddCollectionEntries(obj, propNames, properties, addedPropertyNames);
+	}
+
+	private static void AddWinFormsCompatibilityProperties(
+		object obj,
+		ISet<string> propNames,
+		ICollection<SnapshotProperty> properties,
+		ISet<string> addedPropertyNames)
+	{
+		if (obj is not WinForms.Control control)
+			return;
+
+		AddProperty(properties, addedPropertyNames, propNames, "IsVisible", () => control.Visible);
+		AddProperty(properties, addedPropertyNames, propNames, "IsEnabled", () => control.Enabled);
+		AddProperty(properties, addedPropertyNames, propNames, "ActualWidth", () => control.Width);
+		AddProperty(properties, addedPropertyNames, propNames, "ActualHeight", () => control.Height);
 	}
 
 	private static void AddResourceKey(

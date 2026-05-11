@@ -60,7 +60,8 @@ public sealed class VisualTreeSnapshot
 			ToRequiredString(node, "TypeName"),
 			ToOptionalString(node.TryGetValue("ParentId", out var parentId) ? parentId : null),
 			ToStringList(node.TryGetValue("ChildIds", out var childIds) ? childIds : null),
-			ToPropertyDictionary(node.TryGetValue("Properties", out var properties) ? properties : null));
+			ToPropertyDictionary(node.TryGetValue("Properties", out var properties) ? properties : null),
+			ToOptionalString(node.TryGetValue("Framework", out var framework) ? framework : null));
 	}
 
 	private static string ToRequiredString(Dictionary<string, object?> node, string key)

@@ -41,6 +41,14 @@ internal class AppRootsTreeItem : TreeItem
 			if (visual is UIElement uiElement)
 				this.AddChild(this.TreeService.Construct(uiElement, this));
 		}
+
+		foreach (var form in this.appRoots.WinForms)
+		{
+			if (form.IsDisposed)
+				continue;
+
+			this.AddChild(this.TreeService.Construct(form, this));
+		}
 	}
 
 	private readonly AppRoots appRoots;
