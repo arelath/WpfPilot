@@ -16,10 +16,10 @@ internal static class InvokeCommand
 	public static async Task ProcessAsync(InvokeCommandRequest request, Command command, TreeItem appRoot)
 	{
 		var targetIdString = request.TargetId;
-		if (!Guid.TryParse(targetIdString, out Guid targetId))
+		if (string.IsNullOrWhiteSpace(targetIdString))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		var target = TreeItem.GetTarget(appRoot, targetId);
+		var target = TreeItem.GetTarget(appRoot, targetIdString);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());

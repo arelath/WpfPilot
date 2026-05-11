@@ -24,10 +24,10 @@ internal static class ClickCommand
 	public static void Process(ClickCommandRequest request, Command command, TreeItem appRoot)
 	{
 		var targetIdString = request.TargetId;
-		if (!Guid.TryParse(targetIdString, out Guid targetId))
+		if (string.IsNullOrWhiteSpace(targetIdString))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		var target = TreeItem.GetTarget(appRoot, targetId);
+		var target = TreeItem.GetTarget(appRoot, targetIdString);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());
@@ -37,6 +37,19 @@ internal static class ClickCommand
 		var mouseButtonString = request.MouseButton;
 		if (mouseButtonString != "Right" && mouseButtonString != "Left")
 			throw new ArgumentException($"Invalid MouseButton `{mouseButtonString}`. Expected `Left` or `Right`.");
+
+		if (target is NativeWindow nativeWindow)
+		{
+			NativeWindowService.Click(nativeWindow, mouseButtonString);
+			command.Respond(StandardIpcResponse.Succeeded());
+			return;
+		}
+
+		if (target is NativeAutomationElement nativeAutomationElement)
+		{
+			command.Respond(StandardIpcResponse.Succeeded(NativeWindowService.Click(nativeAutomationElement, mouseButtonString)));
+			return;
+		}
 
 		if (target is WinForms.Control winFormsControl)
 		{

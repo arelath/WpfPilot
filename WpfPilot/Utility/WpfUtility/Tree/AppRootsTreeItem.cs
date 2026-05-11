@@ -49,6 +49,12 @@ internal class AppRootsTreeItem : TreeItem
 
 			this.AddChild(this.TreeService.Construct(form, this));
 		}
+
+		foreach (var nativeWindow in this.appRoots.NativeWindows)
+		{
+			if (nativeWindow.Exists)
+				this.AddChild(this.TreeService.Construct(nativeWindow, this));
+		}
 	}
 
 	private readonly AppRoots appRoots;

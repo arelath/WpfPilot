@@ -40,14 +40,20 @@ internal static class ScreenshotCommand
 	{
 		if (targetIdString != null)
 		{
-			if (!Guid.TryParse(targetIdString, out var targetId))
+			if (string.IsNullOrWhiteSpace(targetIdString))
 				throw new InvalidOperationException($"Invalid TargetId: {targetIdString}");
 
-			var target = TreeItem.GetTarget(appRoot, targetId);
+			var target = TreeItem.GetTarget(appRoot, targetIdString);
 			if (target is null)
 			{
 				return null;
 			}
+
+			if (target is NativeWindow nativeWindow)
+				return Base64NativeWindowScreenshot(nativeWindow, format);
+
+			if (target is NativeAutomationElement nativeAutomationElement)
+				return Base64NativeAutomationScreenshot(nativeAutomationElement, format);
 
 			if (target is WinForms.Control winFormsControl)
 				return Base64WinFormsScreenshot(winFormsControl, format);
@@ -78,6 +84,13 @@ internal static class ScreenshotCommand
 			var childWinFormsControl = appRoot.Children.Select(x => x.Target).OfType<WinForms.Control>().FirstOrDefault();
 			if (childWinFormsControl is not null)
 				return Base64WinFormsScreenshot(childWinFormsControl, format);
+
+			if (appRoot.Target is NativeWindow rootNativeWindow)
+				return Base64NativeWindowScreenshot(rootNativeWindow, format);
+
+			var childNativeWindow = appRoot.Children.Select(x => x.Target).OfType<NativeWindow>().FirstOrDefault();
+			if (childNativeWindow is not null)
+				return Base64NativeWindowScreenshot(childNativeWindow, format);
 
 			return null;
 		}
@@ -149,6 +162,36 @@ internal static class ScreenshotCommand
 
 		using var bitmap = new Drawing.Bitmap(width, height);
 		control.DrawToBitmap(bitmap, new Drawing.Rectangle(0, 0, width, height));
+		using var stream = new MemoryStream();
+		bitmap.Save(stream, GetDrawingImageFormat(encoding));
+		return Convert.ToBase64String(stream.ToArray());
+	}
+
+	private static string Base64NativeWindowScreenshot(NativeWindow window, string encoding)
+	{
+		if (!NativeWindowService.TryGetBounds(window.HandleValue, out var bounds))
+			throw new InvalidOperationException($"Failed to capture native window `{window.TargetId}`.");
+
+		return Base64BoundsScreenshot(bounds, encoding);
+	}
+
+	private static string Base64NativeAutomationScreenshot(NativeAutomationElement element, string encoding)
+	{
+		if (!NativeWindowService.TryGetBounds(element, out var bounds))
+			throw new InvalidOperationException($"Failed to capture UI Automation element `{element.TargetId}`.");
+
+		return Base64BoundsScreenshot(bounds, encoding);
+	}
+
+	private static string Base64BoundsScreenshot(Drawing.Rectangle bounds, string encoding)
+	{
+		var width = Math.Max(1, bounds.Width);
+		var height = Math.Max(1, bounds.Height);
+
+		using var bitmap = new Drawing.Bitmap(width, height);
+		using (var graphics = Drawing.Graphics.FromImage(bitmap))
+			graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, new Drawing.Size(width, height));
+
 		using var stream = new MemoryStream();
 		bitmap.Save(stream, GetDrawingImageFormat(encoding));
 		return Convert.ToBase64String(stream.ToArray());

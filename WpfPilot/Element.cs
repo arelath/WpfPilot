@@ -139,6 +139,16 @@ public class Element
 		return DoKnownOperation("BringIntoView");
 	}
 
+	public virtual Element AcceptDialog()
+	{
+		return DoKnownOperation("AcceptDialog");
+	}
+
+	public virtual Element CancelDialog()
+	{
+		return DoKnownOperation("CancelDialog");
+	}
+
 	public virtual Element Type(string text)
 	{
 		TryFixStaleElementIfNecessary();

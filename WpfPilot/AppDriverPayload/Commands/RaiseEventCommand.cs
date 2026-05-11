@@ -22,11 +22,11 @@ internal static class RaiseEventCommand
 	public static void Process(RaiseEventCommandRequest request, Command command, TreeItem appRoot)
 	{
 		var targetIdString = request.TargetId;
-		if (!Guid.TryParse(targetIdString, out Guid targetId))
+		if (string.IsNullOrWhiteSpace(targetIdString))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
 		object getRoutedEventArgs = request.GetRoutedEventArgs ?? throw new ArgumentNullException("Missing GetRoutedEventArgs property.");
-		var target = TreeItem.GetTarget(appRoot, targetId);
+		var target = TreeItem.GetTarget(appRoot, targetIdString);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());

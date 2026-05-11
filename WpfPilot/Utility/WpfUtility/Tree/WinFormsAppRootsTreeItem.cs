@@ -25,5 +25,11 @@ internal sealed class WinFormsAppRootsTreeItem : TreeItem
 			if (!form.IsDisposed)
 				this.AddChild(this.TreeService.Construct(form, this));
 		}
+
+		foreach (var nativeWindow in this.roots.NativeWindows)
+		{
+			if (nativeWindow.Exists)
+				this.AddChild(this.TreeService.Construct(nativeWindow, this));
+		}
 	}
 }

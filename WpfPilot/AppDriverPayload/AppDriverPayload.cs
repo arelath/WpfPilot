@@ -84,6 +84,7 @@ public static class AppDriverPayload
 			{
 				IsBackground = true
 			};
+			thread.SetApartmentState(ApartmentState.STA);
 			thread.Start();
 		}
 
@@ -126,6 +127,9 @@ public static class AppDriverPayload
 		if (TryProcessImmediateCommand(commandKind, command, reusableSession))
 			return UIThreadRunResult.Finished;
 
+		if (TryProcessNativeCommand(commandKind, command, reusableSession, allowUntargetedCommands: false))
+			return UIThreadRunResult.Finished;
+
 		var cts = new CancellationTokenSource();
 
 		// Calculate appropriate timeout for the command.
@@ -140,14 +144,12 @@ public static class AppDriverPayload
 
 		Task<UIThreadRunResult> ranOnUIThreadTask = RunOnUIThreadAsync(async rootObject =>
 		{
-			var propNames = commandKind == ProtocolConstants.Commands.GetVisualTree || commandKind == ProtocolConstants.Commands.FindElement ?
-				new HashSet<string>(CommandValueReader.GetStringValues(command.Value, ProtocolConstants.Properties.PropNames)) :
-				new HashSet<string>();
+			var propNames = ReadPropNamesForCommand(commandKind, command);
 
 			var treeService = new TreeService(propNames ?? new HashSet<string>());
 			treeService.Construct(rootObject, null, omitChildren: false);
 
-			if (treeService.ContainsWpfTargets)
+			if (treeService.ContainsWpfTargets || treeService.ContainsWinFormsTargets)
 				AppHooks.EnsureHooked();
 
 			try
@@ -162,6 +164,12 @@ public static class AppDriverPayload
 
 		var firstCompleted = await Task.WhenAny(ranOnUIThreadTask, showDialogCheckerTask).ConfigureAwait(false);
 		var result = await firstCompleted.ConfigureAwait(false);
+
+		if (result == UIThreadRunResult.Pending && !command.CheckHasResponded() &&
+			TryProcessNativeCommand(commandKind, command, reusableSession, allowUntargetedCommands: true))
+		{
+			result = UIThreadRunResult.Finished;
+		}
 
 		// Ensure task is cleaned up before continuing.
 		cts.Cancel();
@@ -179,6 +187,63 @@ public static class AppDriverPayload
 			await Task.Delay(10).ConfigureAwait(false);
 
 		return result;
+	}
+
+	private static bool TryProcessNativeCommand(
+		string commandKind,
+		Command command,
+		ReusablePipeSession? reusableSession,
+		bool allowUntargetedCommands)
+	{
+		if (!ShouldProcessNatively(commandKind, command, allowUntargetedCommands))
+			return false;
+
+		var treeService = NativeWindowService.TryCreateTreeService(ReadPropNamesForCommand(commandKind, command));
+		if (treeService is null)
+			return false;
+
+		using (treeService)
+		{
+			try
+			{
+				ProcessCommand(command, treeService, reusableSession).ConfigureAwait(false).GetAwaiter().GetResult();
+			}
+			catch (Exception e)
+			{
+				command.Respond(StandardIpcResponse.FromError(e.ToString()));
+			}
+		}
+
+		return command.CheckHasResponded();
+	}
+
+	private static bool ShouldProcessNatively(string commandKind, Command command, bool allowUntargetedCommands)
+	{
+		var targetId = CommandValueReader.GetOptionalString(command.Value, ProtocolConstants.Properties.TargetId);
+		if (NativeWindow.IsNativeTargetId(targetId) || NativeAutomationElement.IsAutomationTargetId(targetId))
+		{
+			return commandKind is ProtocolConstants.Commands.Click
+				or ProtocolConstants.Commands.Focus
+				or ProtocolConstants.Commands.TypeText
+				or ProtocolConstants.Commands.SetProperty
+				or ProtocolConstants.Commands.KnownOperation
+				or ProtocolConstants.Commands.Screenshot;
+		}
+
+		if (!allowUntargetedCommands)
+			return false;
+
+		return commandKind is ProtocolConstants.Commands.GetVisualTree
+			or ProtocolConstants.Commands.FindElement
+			or ProtocolConstants.Commands.Screenshot
+			or ProtocolConstants.Commands.KeyPress;
+	}
+
+	private static HashSet<string> ReadPropNamesForCommand(string commandKind, Command command)
+	{
+		return commandKind == ProtocolConstants.Commands.GetVisualTree || commandKind == ProtocolConstants.Commands.FindElement ?
+			new HashSet<string>(CommandValueReader.GetStringValues(command.Value, ProtocolConstants.Properties.PropNames)) :
+			new HashSet<string>();
 	}
 
 	internal static async Task ProcessCommand(Command command, TreeService treeService, ReusablePipeSession? reusableSession = null)
@@ -315,10 +380,17 @@ public static class AppDriverPayload
 	internal static async Task<UIThreadRunResult> CheckIfShowDialogCalledOrTimeout(int timeoutMs, CancellationToken token)
 	{
 		var startTime = DateTime.UtcNow;
+		var nativeDialogGraceMs = Math.Min(timeoutMs, 250);
 		while (!AppHooks.ShowDialogCalled && (DateTime.UtcNow - startTime).TotalMilliseconds < timeoutMs)
 		{
 			if (token.IsCancellationRequested)
 				return UIThreadRunResult.Finished;
+
+			if ((DateTime.UtcNow - startTime).TotalMilliseconds >= nativeDialogGraceMs &&
+				NativeWindowService.HasRootWindowsForCurrentProcess())
+			{
+				return UIThreadRunResult.Pending;
+			}
 
 			try
 			{

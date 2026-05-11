@@ -1,6 +1,7 @@
 namespace WpfPilot.WinFormsExampleApp;
 
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 
 public sealed class MainForm : Form
@@ -19,8 +20,9 @@ public sealed class MainForm : Form
 			Dock = DockStyle.Fill,
 			Padding = new Padding(16),
 			ColumnCount = 1,
-			RowCount = 7,
+			RowCount = 8,
 		};
+		contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 		contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -113,13 +115,36 @@ public sealed class MainForm : Form
 			}));
 		};
 
+		var openFileDialogButton = new Button
+		{
+			Name = "OpenFileDialogButton",
+			Text = "Open file dialog",
+			AutoSize = true,
+			Margin = new Padding(0, 0, 0, 12),
+		};
+		openFileDialogButton.Click += (_, _) =>
+		{
+			using var dialog = new OpenFileDialog
+			{
+				Title = "WpfPilot WinForms Open File",
+				CheckFileExists = true,
+				Multiselect = false,
+			};
+
+			var result = dialog.ShowDialog(this);
+			statusLabel.Text = result == DialogResult.OK
+				? $"Opened file: {Path.GetFileName(dialog.FileName)}"
+				: "Open file dialog canceled.";
+		};
+
 		contentPanel.Controls.Add(titleLabel, 0, 0);
 		contentPanel.Controls.Add(inputTextBox, 0, 1);
 		contentPanel.Controls.Add(agreeCheckBox, 0, 2);
 		contentPanel.Controls.Add(submitButton, 0, 3);
 		contentPanel.Controls.Add(openModelessWindowsButton, 0, 4);
 		contentPanel.Controls.Add(openModalDialogButton, 0, 5);
-		contentPanel.Controls.Add(statusLabel, 0, 6);
+		contentPanel.Controls.Add(openFileDialogButton, 0, 6);
+		contentPanel.Controls.Add(statusLabel, 0, 7);
 		Controls.Add(contentPanel);
 	}
 

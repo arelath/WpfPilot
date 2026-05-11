@@ -3,6 +3,7 @@
 namespace WpfPilot.AppDriverPayload;
 
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,8 @@ using System.Windows.Controls.Ribbon;
 using System.Windows.Input;
 using HarmonyLib;
 using WpfPilot.Utility;
+using WinForms = System.Windows.Forms;
+using WpfCommonDialog = Microsoft.Win32.CommonDialog;
 
 // Many WPF controls use the mouse coordinates to determine if an element has been interacted with.
 // Because we cannot fake the mouse coordinates, we need to workaround the limitation by patching various controls to fake mouse positioning.
@@ -212,6 +215,38 @@ internal static class AppHooks
 		{
 			AppHooks.ShowDialogCalled = true;
 			return true;
+		}
+	}
+
+	[HarmonyPatch]
+	public static class PatchCommonDialogShowDialog
+	{
+		public static IEnumerable<MethodBase> TargetMethods()
+		{
+			foreach (var method in GetShowDialogMethods(typeof(WpfCommonDialog)))
+				yield return method;
+
+			foreach (var method in GetShowDialogMethods(typeof(WinForms.CommonDialog)))
+				yield return method;
+		}
+
+		public static bool Prefix()
+		{
+			AppHooks.ShowDialogCalled = true;
+			return true;
+		}
+
+		private static IEnumerable<MethodBase> GetShowDialogMethods(Type type)
+		{
+			foreach (var method in type.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+			{
+				if (method.Name != "ShowDialog")
+					continue;
+
+				var parameters = method.GetParameters();
+				if (parameters.Length <= 1)
+					yield return method;
+			}
 		}
 	}
 

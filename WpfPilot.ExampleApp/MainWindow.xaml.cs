@@ -1,12 +1,14 @@
 ﻿namespace WpfPilot.ExampleApp;
 
 using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms.Integration;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using WinForms = System.Windows.Forms;
 
 public partial class MainWindow : Window
@@ -134,6 +136,21 @@ public partial class MainWindow : Window
 		{
 			EventDisplay.Text = "Chose No.";
 		}
+	}
+
+	private void OpenFileDialog_Click(object sender, RoutedEventArgs e)
+	{
+		var dialog = new OpenFileDialog
+		{
+			Title = "WpfPilot Open File",
+			CheckFileExists = true,
+			Multiselect = false,
+		};
+
+		var result = dialog.ShowDialog(this);
+		EventDisplay.Text = result == true
+			? $"Opened file: {Path.GetFileName(dialog.FileName)}"
+			: "Open file dialog canceled.";
 	}
 
 	private void ThrowException_Click(object sender, RoutedEventArgs e)

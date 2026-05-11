@@ -52,6 +52,8 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 
 	public bool ContainsWpfTargets { get; private set; }
 
+	public bool ContainsWinFormsTargets { get; private set; }
+
 	public IEnumerable GetChildren(TreeItem treeItem)
 	{
 		if (treeItem.OmitChildren)
@@ -66,6 +68,22 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 	{
 		if (target is null)
 		{
+			yield break;
+		}
+
+		if (target is NativeWindow nativeWindow)
+		{
+			foreach (var childWindow in NativeWindowService.GetChildren(nativeWindow))
+				yield return childWindow;
+
+			yield break;
+		}
+
+		if (target is NativeAutomationElement nativeAutomationElement)
+		{
+			foreach (var child in NativeWindowService.GetAutomationChildren(nativeAutomationElement))
+				yield return child;
+
 			yield break;
 		}
 
@@ -111,6 +129,9 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 			System.Windows.Application typedTarget => new ApplicationTreeItem(typedTarget, parent, this),
 			AppRoots typedTarget => new AppRootsTreeItem(typedTarget, parent, this),
 			WinFormsAppRoots typedTarget => new WinFormsAppRootsTreeItem(typedTarget, parent, this),
+			NativeWindowAppRoots typedTarget => new NativeWindowAppRootsTreeItem(typedTarget, parent, this),
+			NativeWindow typedTarget => new NativeWindowTreeItem(typedTarget, parent, this),
+			NativeAutomationElement typedTarget => new NativeAutomationElementTreeItem(typedTarget, parent, this),
 			WinForms.Control typedTarget => new WinFormsControlTreeItem(typedTarget, parent, this),
 			Window typedTarget => new WindowTreeItem(typedTarget, parent, this),
 			Popup typedTarget => new PopupTreeItem(typedTarget, parent, this),
@@ -166,12 +187,12 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 
 			var node = new Dictionary<string, object?>
 			{
-				[ProtocolConstants.Properties.TargetId] = treeItem.Target.GetRefId(),
-				["TypeName"] = treeItem.Target.GetType().Name,
+				[ProtocolConstants.Properties.TargetId] = treeItem.Target.GetTargetId(),
+				["TypeName"] = treeItem.NodeTypeName,
 				[ProtocolConstants.Properties.Framework] = GetFrameworkName(treeItem.Target),
 				["Properties"] = propertyDict,
-				["ParentId"] = parent?.Target?.GetRefId(),
-				["ChildIds"] = treeItem.Children.Select(x => x.Target.GetRefId().ToString()).ToArray(),
+				["ParentId"] = parent?.Target?.GetTargetId(),
+				["ChildIds"] = treeItem.Children.Select(x => x.Target.GetTargetIdString()).ToArray(),
 			};
 			AllNodes.Add(node);
 		}
@@ -211,6 +232,9 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 	{
 		if (target is AppRoots || target is DependencyObject || target is System.Windows.Application)
 			this.ContainsWpfTargets = true;
+
+		if (target is WinFormsAppRoots || target is WinForms.Control)
+			this.ContainsWinFormsTargets = true;
 	}
 
 	private static object? GetHybridBridgeChild(object target)
@@ -231,7 +255,11 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 	{
 		return target switch
 		{
+			NativeAutomationElement => "UIA",
+			NativeWindow => "Win32",
+			NativeWindowAppRoots => "Win32",
 			WinForms.Control => "WinForms",
+			WinFormsAppRoots roots when roots.NativeWindows.Count > 0 => "Hybrid",
 			WinFormsAppRoots => "WinForms",
 			AppRoots appRoots when appRoots.WinForms.Count > 0 => "Hybrid",
 			AppRoots => "WPF",

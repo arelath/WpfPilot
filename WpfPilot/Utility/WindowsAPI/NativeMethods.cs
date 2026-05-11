@@ -353,6 +353,27 @@ internal static class NativeMethods
 	[return: MarshalAs(UnmanagedType.Bool)]
 	internal static extern bool IsWindowVisible(IntPtr hwnd);
 
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	internal static extern bool IsWindowEnabled(IntPtr hwnd);
+
+	internal delegate bool EnumChildWindowsCallBackDelegate(IntPtr hwnd, IntPtr lParam);
+
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	internal static extern bool EnumChildWindows(IntPtr hwndParent, EnumChildWindowsCallBackDelegate callback, IntPtr lParam);
+
+	[DllImport("user32.dll")]
+	internal static extern IntPtr GetParent(IntPtr hwnd);
+
+	[DllImport("user32.dll", SetLastError = true)]
+	private static extern int GetDlgCtrlID(IntPtr hwnd);
+
+	internal static int GetDlgCtrlId(IntPtr hwnd)
+	{
+		return GetDlgCtrlID(hwnd);
+	}
+
 	[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
 	private static extern int GetClassName(IntPtr hwnd, StringBuilder className, int maxCount);
 
@@ -526,6 +547,11 @@ internal static class NativeMethods
 	[DllImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+	internal static bool TryGetWindowRect(IntPtr hwnd, out RECT rect)
+	{
+		return GetWindowRect(hwnd, out rect);
+	}
 
 	[DllImport("user32.dll")]
 	internal static extern bool SetWindowPlacement(IntPtr hWnd, [In] ref WINDOWPLACEMENT lpwndpl);

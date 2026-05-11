@@ -28,6 +28,12 @@ internal static class KnownOperationCommand
 			case "Focus":
 				command.Respond(StandardIpcResponse.Succeeded(Focus(target)));
 				return;
+			case "AcceptDialog":
+				command.Respond(StandardIpcResponse.Succeeded(AcceptDialog(target)));
+				return;
+			case "CancelDialog":
+				command.Respond(StandardIpcResponse.Succeeded(CancelDialog(target)));
+				return;
 			case "BringIntoView":
 				if (target is WinForms.Control winFormsControl)
 				{
@@ -75,9 +81,31 @@ internal static class KnownOperationCommand
 	{
 		return target switch
 		{
+			NativeWindow nativeWindow => NativeWindowService.Focus(nativeWindow),
+			NativeAutomationElement nativeAutomationElement => NativeWindowService.Focus(nativeAutomationElement),
 			UIElement uiElement => uiElement.Focus(),
 			WinForms.Control winFormsControl => winFormsControl.Focus(),
 			_ => false,
+		};
+	}
+
+	private static bool AcceptDialog(object target)
+	{
+		return target switch
+		{
+			NativeWindow nativeWindow => NativeWindowService.AcceptDialog(nativeWindow),
+			NativeAutomationElement nativeAutomationElement => NativeWindowService.Click(nativeAutomationElement, "Left"),
+			_ => throw new InvalidOperationException("AcceptDialog is only supported on native dialog targets."),
+		};
+	}
+
+	private static bool CancelDialog(object target)
+	{
+		return target switch
+		{
+			NativeWindow nativeWindow => NativeWindowService.CancelDialog(nativeWindow),
+			NativeAutomationElement nativeAutomationElement => NativeWindowService.Click(nativeAutomationElement, "Left"),
+			_ => throw new InvalidOperationException("CancelDialog is only supported on native dialog targets."),
 		};
 	}
 

@@ -25,6 +25,20 @@ internal static class TypeTextCommand
 				return;
 			}
 
+			if (target is NativeWindow nativeWindow)
+			{
+				TypeNativeWindow(nativeWindow, text, request.ClearFirst);
+				command.Respond(StandardIpcResponse.Succeeded());
+				return;
+			}
+
+			if (target is NativeAutomationElement nativeAutomationElement)
+			{
+				TypeNativeAutomationElement(nativeAutomationElement, text, request.ClearFirst);
+				command.Respond(StandardIpcResponse.Succeeded());
+				return;
+			}
+
 			if (target is WinForms.Control winFormsControl)
 			{
 				TypeWinFormsControl(winFormsControl, text, request.ClearFirst);
@@ -47,6 +61,20 @@ internal static class TypeTextCommand
 
 		new WpfPilot.Keyboard(() => { }).Type(text);
 		command.Respond(StandardIpcResponse.Succeeded());
+	}
+
+	private static void TypeNativeWindow(NativeWindow window, string text, bool clearFirst)
+	{
+		NativeWindowService.Focus(window);
+		var nextText = clearFirst ? text : window.Text + text;
+		NativeWindowService.TrySetText(window, nextText);
+	}
+
+	private static void TypeNativeAutomationElement(NativeAutomationElement element, string text, bool clearFirst)
+	{
+		NativeWindowService.Focus(element);
+		var nextText = clearFirst ? text : element.Text + text;
+		NativeWindowService.TrySetText(element, nextText);
 	}
 
 	private static void TypeWinFormsControl(WinForms.Control control, string text, bool clearFirst)

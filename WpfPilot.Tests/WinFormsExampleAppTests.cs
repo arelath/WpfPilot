@@ -121,6 +121,59 @@ public sealed class WinFormsExampleAppTests : AppTestBase
 		}
 	}
 
+	[Test]
+	public void PublicApiCanHandleWinFormsOpenFileDialog()
+	{
+		var filePath = Path.GetTempFileName();
+		var process = Process.Start(CreateStartInfo());
+		Assert.IsNotNull(process);
+
+		try
+		{
+			WaitUntil(() => HasWindow(process!), timeoutMs: 10_000);
+			AssertPureWinFormsProcess(process!);
+
+			using var appDriver = AppDriver.AttachTo(process!.Id);
+			appDriver.GetElement(x => x["Name"] == "OpenFileDialogButton", timeoutMs: 10_000)
+				.Click();
+
+			appDriver.HandleFileDialog(filePath);
+
+			var fileName = Path.GetFileName(filePath);
+			appDriver.GetElement(x => x["Name"] == "StatusLabel" && x["Text"] == $"Opened file: {fileName}", timeoutMs: 10_000);
+		}
+		finally
+		{
+			File.Delete(filePath);
+			KillIfRunning(process);
+		}
+	}
+
+	[Test]
+	public void PublicApiCanCancelWinFormsOpenFileDialog()
+	{
+		var process = Process.Start(CreateStartInfo());
+		Assert.IsNotNull(process);
+
+		try
+		{
+			WaitUntil(() => HasWindow(process!), timeoutMs: 10_000);
+			AssertPureWinFormsProcess(process!);
+
+			using var appDriver = AppDriver.AttachTo(process!.Id);
+			appDriver.GetElement(x => x["Name"] == "OpenFileDialogButton", timeoutMs: 10_000)
+				.Click();
+
+			appDriver.CancelDialog();
+
+			appDriver.GetElement(x => x["Name"] == "StatusLabel" && x["Text"] == "Open file dialog canceled.", timeoutMs: 10_000);
+		}
+		finally
+		{
+			KillIfRunning(process);
+		}
+	}
+
 	private static void AssertPureWinFormsProcess(Process process)
 	{
 		var modules = GetModuleNames(process);

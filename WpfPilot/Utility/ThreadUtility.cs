@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using WpfPilot.Utility.WpfUtility.Tree;
 using WinForms = System.Windows.Forms;
 
 internal static class ThreadUtility
@@ -83,6 +84,7 @@ internal static class ThreadUtility
 	private static IEnumerable<UIThreadTarget> FindApplicationRoots()
 	{
 		var winForms = GetOpenForms();
+		var nativeWindows = NativeWindowService.GetRootWindowsForCurrentProcess();
 		var presentationSources = GetPresentationSources();
 		foreach (var presentationSource in presentationSources)
 		{
@@ -105,13 +107,15 @@ internal static class ThreadUtility
 				.OfType<Visual>()
 				.ToList();
 
-			yield return UIThreadTarget.FromDispatcher(dispatcher, new AppRoots(app, roots, winForms));
+			yield return UIThreadTarget.FromDispatcher(dispatcher, new AppRoots(app, roots, winForms, nativeWindows));
 		}
 
 		if (winForms.Count == 0)
 			yield break;
 
-		var winFormsRoot = winForms.Count == 1 ? (object) winForms[0] : new WinFormsAppRoots(winForms);
+		var winFormsRoot = winForms.Count == 1 && nativeWindows.Count == 0
+			? (object) winForms[0]
+			: new WinFormsAppRoots(winForms, nativeWindows);
 		foreach (var form in winForms)
 		{
 			if (form.IsDisposed || !form.IsHandleCreated)

@@ -17,12 +17,12 @@ internal static class SetPropertyCommand
 	public static void Process(SetPropertyCommandRequest request, Command command, TreeItem appRoot)
 	{
 		var targetIdString = request.TargetId;
-		if (!Guid.TryParse(targetIdString, out Guid targetId))
+		if (string.IsNullOrWhiteSpace(targetIdString))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
 		var arg = request.PropertyValue ?? throw new ArgumentNullException($"Missing PropertyValue property.");
 		var propertyName = request.PropertyName;
-		var target = TreeItem.GetTarget(appRoot, targetId);
+		var target = TreeItem.GetTarget(appRoot, targetIdString);
 		if (target is null)
 		{
 			command.Respond(StandardIpcResponse.StaleElement());
@@ -33,6 +33,20 @@ internal static class SetPropertyCommand
 		arg = ArgsMapper.MapSingle(arg);
 		if (arg is Delegate getPropertyValue) // Invoke unwrapped `Eval` function.
 			arg = getPropertyValue.DynamicInvoke(target);
+
+		if (target is NativeWindow nativeWindow)
+		{
+			SetNativeProperty(nativeWindow, propertyName, arg);
+			command.Respond(StandardIpcResponse.Succeeded());
+			return;
+		}
+
+		if (target is NativeAutomationElement nativeAutomationElement)
+		{
+			SetNativeAutomationProperty(nativeAutomationElement, propertyName, arg);
+			command.Respond(StandardIpcResponse.Succeeded());
+			return;
+		}
 
 		// Invoke the property.
 		PropertyInfo? property = target.GetType().GetProperty(propertyName);
@@ -50,6 +64,38 @@ internal static class SetPropertyCommand
 		property.SetValue(target, arg, null);
 
 		command.Respond(StandardIpcResponse.Succeeded());
+	}
+
+	private static void SetNativeProperty(NativeWindow nativeWindow, string propertyName, object? arg)
+	{
+		if (propertyName == "FileName")
+		{
+			if (!NativeWindowService.TrySetDialogFileName(nativeWindow, arg?.ToString() ?? string.Empty))
+				throw new InvalidOperationException($"Cannot set dialog file name on native Win32 target `{nativeWindow.TargetId}`.");
+
+			return;
+		}
+
+		if (propertyName is "Text" or "Content")
+		{
+			NativeWindowService.TrySetText(nativeWindow, arg?.ToString() ?? string.Empty);
+			return;
+		}
+
+		throw new InvalidOperationException($"Cannot set property `{propertyName}` on native Win32 target `{nativeWindow.TargetId}`.");
+	}
+
+	private static void SetNativeAutomationProperty(NativeAutomationElement nativeAutomationElement, string propertyName, object? arg)
+	{
+		if (propertyName is "Text" or "Content" or "Value" or "FileName")
+		{
+			if (!NativeWindowService.TrySetText(nativeAutomationElement, arg?.ToString() ?? string.Empty))
+				throw new InvalidOperationException($"Cannot set property `{propertyName}` on UI Automation target `{nativeAutomationElement.TargetId}`.");
+
+			return;
+		}
+
+		throw new InvalidOperationException($"Cannot set property `{propertyName}` on UI Automation target `{nativeAutomationElement.TargetId}`.");
 	}
 
 	private static object? ConvertFromString(Type targetType, string valueString)

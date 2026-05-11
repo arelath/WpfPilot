@@ -153,6 +153,75 @@ public sealed class AppDriverTests : AppTestBase
 		AssertImage.ExistsAndCleanup($@"%TEMP%\{nameof(AppDriverTests)}.Record.mp4");
 	}
 
+	[Test]
+	public void PublicApiCanDriveNativeMessageBox()
+	{
+		using var appDriver = AppDriver.Launch(ExePath);
+
+		appDriver.GetElement(x => x["Name"] == "OpenMessageBoxButton", timeoutMs: 10_000)
+			.Click();
+
+		appDriver.GetElement(x => x.TypeName == "Dialog" && x["Text"] == "A caption.", timeoutMs: 10_000);
+		appDriver.GetElement(x => x.TypeName == "TextBlock" && x["Text"] == "Sample Message Box Text", timeoutMs: 10_000);
+
+		appDriver.GetElement(x => x.TypeName == "Button" && x["Text"].Contains("Yes"), timeoutMs: 10_000)
+			.Click();
+
+		appDriver.GetElement(x => x["Name"] == "EventDisplay" && x["Text"] == "Chose Yes.", timeoutMs: 10_000);
+	}
+
+	[Test]
+	public void PublicApiCanScreenshotNativeMessageBoxAndChooseNo()
+	{
+		using var appDriver = AppDriver.Launch(ExePath);
+
+		appDriver.GetElement(x => x["Name"] == "OpenMessageBoxButton", timeoutMs: 10_000)
+			.Click();
+
+		var dialog = appDriver.GetElement(x => x.TypeName == "Dialog" && x["Text"] == "A caption.", timeoutMs: 10_000);
+		AssertImage.IsValid(dialog.Screenshot(ImageFormat.Png));
+
+		appDriver.GetElement(x => x.TypeName == "Button" && x["Text"].Contains("No"), timeoutMs: 10_000)
+			.Click();
+
+		appDriver.GetElement(x => x["Name"] == "EventDisplay" && x["Text"] == "Chose No.", timeoutMs: 10_000);
+	}
+
+	[Test]
+	public void PublicApiCanHandleOpenFileDialog()
+	{
+		var filePath = Path.GetTempFileName();
+		try
+		{
+			using var appDriver = AppDriver.Launch(ExePath);
+
+			appDriver.GetElement(x => x["Name"] == "OpenFileDialogButton", timeoutMs: 10_000)
+				.Click();
+
+			appDriver.HandleFileDialog(filePath);
+
+			var fileName = Path.GetFileName(filePath);
+			appDriver.GetElement(x => x["Name"] == "EventDisplay" && x["Text"] == $"Opened file: {fileName}", timeoutMs: 10_000);
+		}
+		finally
+		{
+			File.Delete(filePath);
+		}
+	}
+
+	[Test]
+	public void PublicApiCanCancelOpenFileDialog()
+	{
+		using var appDriver = AppDriver.Launch(ExePath);
+
+		appDriver.GetElement(x => x["Name"] == "OpenFileDialogButton", timeoutMs: 10_000)
+			.Click();
+
+		appDriver.CancelDialog();
+
+		appDriver.GetElement(x => x["Name"] == "EventDisplay" && x["Text"] == "Open file dialog canceled.", timeoutMs: 10_000);
+	}
+
 	private static void WaitUntil(Func<bool> condition, int timeoutMs = 10000)
 	{
 		var stopwatch = Stopwatch.StartNew();

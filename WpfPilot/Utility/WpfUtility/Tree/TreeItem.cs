@@ -136,6 +136,8 @@ internal class TreeItem : INotifyPropertyChanged, IDisposable
 
 	public virtual Visual? MainVisual => null;
 
+	public virtual string NodeTypeName => this.Target.GetType().Name;
+
 	public virtual Brush TreeBackgroundBrush => new SolidColorBrush(Color.FromArgb(255, 240, 240, 240));
 
 	public virtual Brush? VisualBrush => null;
@@ -265,10 +267,15 @@ internal class TreeItem : INotifyPropertyChanged, IDisposable
 
 	public static object? GetTarget(TreeItem item, Guid id)
 	{
+		return GetTarget(item, id.ToString());
+	}
+
+	public static object? GetTarget(TreeItem item, string id)
+	{
 		if (item is null)
 			return null;
 
-		if (item.Target.GetRefId() == id)
+		if (string.Equals(item.Target.GetTargetIdString(), id, StringComparison.OrdinalIgnoreCase))
 			return item.Target;
 
 		foreach (var child in item.Children)

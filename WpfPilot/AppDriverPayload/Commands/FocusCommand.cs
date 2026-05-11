@@ -19,6 +19,18 @@ internal static class FocusCommand
 			return;
 		}
 
+		if (target is NativeWindow nativeWindow)
+		{
+			command.Respond(StandardIpcResponse.Succeeded(NativeWindowService.Focus(nativeWindow)));
+			return;
+		}
+
+		if (target is NativeAutomationElement nativeAutomationElement)
+		{
+			command.Respond(StandardIpcResponse.Succeeded(NativeWindowService.Focus(nativeAutomationElement)));
+			return;
+		}
+
 		if (target is WinForms.Control winFormsControl)
 		{
 			command.Respond(StandardIpcResponse.Succeeded(winFormsControl.Focus()));
@@ -33,9 +45,9 @@ internal static class FocusCommand
 
 	internal static object? ResolveTarget(string targetIdString, TreeItem appRoot)
 	{
-		if (!Guid.TryParse(targetIdString, out Guid targetId))
+		if (string.IsNullOrWhiteSpace(targetIdString))
 			throw new ArgumentException($"Invalid TargetId `{targetIdString}`");
 
-		return TreeItem.GetTarget(appRoot, targetId);
+		return TreeItem.GetTarget(appRoot, targetIdString);
 	}
 }

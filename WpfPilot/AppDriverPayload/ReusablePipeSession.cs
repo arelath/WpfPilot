@@ -38,6 +38,7 @@ internal sealed class ReusablePipeSession
 			IsBackground = true,
 			Name = $"{nameof(ReusablePipeSession)}:{PipeName}",
 		};
+		thread.SetApartmentState(ApartmentState.STA);
 		thread.Start();
 	}
 
