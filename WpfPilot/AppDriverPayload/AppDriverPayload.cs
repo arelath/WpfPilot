@@ -105,7 +105,18 @@ public static class AppDriverPayload
 		{
 			lock (loopLock)
 			{
-				var command = channel.WaitForNextCommand();
+				Command command;
+				try
+				{
+					command = channel.WaitForNextCommand();
+				}
+				catch (Exception ex) when (ex is EndOfStreamException or IOException or ObjectDisposedException)
+				{
+					Log.Info($"Command pipe `{pipeName}` disconnected.\n{ex}");
+					channel.Dispose();
+					return;
+				}
+
 				if (ProcessCommandWithUi(command) == UIThreadRunResult.Unable)
 				{
 					channel.Dispose();

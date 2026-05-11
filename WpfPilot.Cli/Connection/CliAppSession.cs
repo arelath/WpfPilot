@@ -189,6 +189,10 @@ public sealed class CliAppSession : ICliStreamingAppSession
 	{
 		try
 		{
+			var connectRetryCount = Options.AllowInject
+				? 2
+				: Math.Max(2, Math.Min(20, Options.TimeoutMs / Math.Max(1, ConnectTimeoutMs)));
+
 			return new NamedPipeClient(
 				PipeName,
 				getProcessExitCode: () =>
@@ -199,13 +203,13 @@ public sealed class CliAppSession : ICliStreamingAppSession
 				reinject: () =>
 				{
 					if (!Options.AllowInject)
-						throw new Retry.RetryException("Reusable target pipe is not active and injection is disabled.");
+						throw new TimeoutException("Reusable target pipe is not active and injection is disabled.");
 
 					WpfProcess.Refresh();
 					InjectReusablePayload();
 				},
 				ConnectTimeoutMs,
-				connectRetryCount: 2);
+				connectRetryCount);
 		}
 		catch (Retry.RetryException ex)
 		{

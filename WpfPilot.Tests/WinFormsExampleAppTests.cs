@@ -194,7 +194,8 @@ public sealed class WinFormsExampleAppTests : AppTestBase
 				process.Refresh();
 				return new HashSet<string>(process.Modules.Cast<ProcessModule>()
 					.Select(module => Path.GetFileName(module.ModuleName))
-					.Where(moduleName => moduleName.Length > 0), StringComparer.OrdinalIgnoreCase);
+					.Where(moduleName => !string.IsNullOrEmpty(moduleName))
+					.Select(moduleName => moduleName!), StringComparer.OrdinalIgnoreCase);
 			}
 			catch (Exception ex) when (ex is InvalidOperationException || ex is Win32Exception)
 			{

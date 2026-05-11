@@ -168,6 +168,200 @@ public sealed class RealCliEndToEndTests
 	}
 
 	[Test]
+	public void WinFormsNativeAndSystemDialogWorkflowAgainstExampleApp()
+	{
+		PrimePipe();
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("click", "--name", "HostedWinFormsButton", "--after", "none")),
+			"click",
+			"HostedWinFormsButton",
+			"none");
+		using (var hostedStatus = AssertSingleJson(RunCliNoInject("wait", "--name", "EventDisplay", "--prop", "Text=HostedWinFormsButton_Click event triggered.", "--interval-ms", "50")))
+			AssertWaitMatched(hostedStatus);
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("click", "--name", "OpenMessageBoxButton", "--after", "none")),
+			"click",
+			"OpenMessageBoxButton",
+			"none");
+
+		var messageBoxId = FindSingleTargetId("--type", "Dialog", "--prop", "Text=A caption.");
+		Assert.That(messageBoxId, Does.StartWith("hwnd-"));
+		using (var messageBoxScreenshot = AssertSingleJson(RunCliNoInject("screenshot", "--target-id", messageBoxId, "--image-format", "png", "--base64")))
+			AssertScreenshotData(messageBoxScreenshot, "png", messageBoxId);
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("click", "--type", "Button", "--contains", "Text=Yes", "--first", "--after", "none")),
+			"click",
+			null,
+			"none");
+		using (var choseYes = AssertSingleJson(RunCliNoInject("wait", "--name", "EventDisplay", "--prop", "Text=Chose Yes.", "--interval-ms", "50")))
+			AssertWaitMatched(choseYes);
+
+		var filePath = Path.GetTempFileName();
+		try
+		{
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("click", "--name", "OpenFileDialogButton", "--after", "none")),
+				"click",
+				"OpenFileDialogButton",
+				"none");
+
+			var dialogId = WaitSingleTargetId("--type", "Dialog", "--contains", "Text=WpfPilot Open File");
+			Assert.That(dialogId, Does.StartWith("hwnd-"));
+
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("set", "--target-id", dialogId, "--property", "FileName", "--value", filePath, "--after", "none")),
+				"set",
+				null,
+				"none");
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("invoke", "--target-id", dialogId, "--operation", "AcceptDialog", "--after", "none")),
+				"invoke",
+				null,
+				"none");
+
+			using (var opened = AssertSingleJson(RunCliNoInject("wait", "--name", "EventDisplay", "--prop", $"Text=Opened file: {Path.GetFileName(filePath)}", "--interval-ms", "50")))
+				AssertWaitMatched(opened);
+
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("click", "--name", "OpenFileDialogButton", "--after", "none")),
+				"click",
+				"OpenFileDialogButton",
+				"none");
+			var cancelDialogId = WaitSingleTargetId("--type", "Dialog", "--contains", "Text=WpfPilot Open File");
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("invoke", "--target-id", cancelDialogId, "--operation", "CancelDialog", "--after", "none")),
+				"invoke",
+				null,
+				"none");
+
+			using var canceled = AssertSingleJson(RunCliNoInject("wait", "--name", "EventDisplay", "--prop", "Text=Open file dialog canceled.", "--interval-ms", "50"));
+			AssertWaitMatched(canceled);
+		}
+		finally
+		{
+			File.Delete(filePath);
+		}
+
+		AssertPipeIdle(minimumCommandsHandled: 15);
+		AssertTargetSurvived();
+	}
+
+	[Test]
+	public void PureWinFormsAndWinFormsSystemDialogWorkflowAgainstWinFormsExampleApp()
+	{
+		StopProcess(App);
+		App = null;
+
+		ExampleAppPath = ResolveWinFormsExampleAppPath();
+		if (ExampleAppPath is null)
+			Assert.Ignore("Could not find WpfPilot.WinFormsExampleApp.exe. Build WpfPilot.WinFormsExampleApp for x64 Debug net8.0-windows to run real CLI WinForms tests.");
+
+		App = StartExampleApp(waitForMainWindow: true);
+		PipeId = NewPipeId("real-cli-winforms", App);
+		PrimePipe();
+
+		using (var tree = AssertSingleJson(RunCliNoInject("tree", "--max-depth", "8", "--limit", "250", "--props", "Name,Text,IsVisible,IsEnabled", "--type-names", "Form,Button,TextBox,CheckBox,Label")))
+			Assert.Greater(tree.RootElement.GetProperty("data").GetProperty("returnedCount").GetInt32(), 0);
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("click", "--name", "SubmitButton", "--after", "none")),
+			"click",
+			"SubmitButton",
+			"none");
+		using (var submitted = AssertSingleJson(RunCliNoInject("wait", "--name", "StatusLabel", "--prop", "Text=SubmitButton_Click event triggered.", "--interval-ms", "50")))
+			AssertWaitMatched(submitted);
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("type", "--name", "InputTextBox", "--text", "cli winforms", "--clear-first", "--after", "target")),
+			"type",
+			"InputTextBox",
+			"target");
+		using (var typed = AssertSingleJson(RunCliNoInject("wait", "--name", "StatusLabel", "--prop", "Text=InputTextBox_TextChanged: cli winforms", "--interval-ms", "50")))
+			AssertWaitMatched(typed);
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("invoke", "--name", "AgreeCheckBox", "--operation", "Check", "--after", "none")),
+			"invoke",
+			"AgreeCheckBox",
+			"none");
+		using (var checkedStatus = AssertSingleJson(RunCliNoInject("wait", "--name", "StatusLabel", "--prop", "Text=AgreeCheckBox_CheckedChanged: checked", "--interval-ms", "50")))
+			AssertWaitMatched(checkedStatus);
+
+		var submitButtonId = FindTargetIdByName("SubmitButton");
+		using (var submitScreenshot = AssertSingleJson(RunCliNoInject("screenshot", "--target-id", submitButtonId, "--image-format", "png", "--base64")))
+			AssertScreenshotData(submitScreenshot, "png", submitButtonId);
+
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("click", "--name", "OpenModalDialogButton", "--after", "none")),
+			"click",
+			"OpenModalDialogButton",
+			"none");
+		using (var modal = AssertSingleJson(RunCliNoInject("wait", "--name", "ModalDialogForm", "--interval-ms", "50")))
+			AssertWaitMatched(modal);
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("type", "--name", "ModalInputTextBox", "--text", "cli modal", "--clear-first", "--after", "none")),
+			"type",
+			"ModalInputTextBox",
+			"none");
+		AssertActionResult(
+			AssertSingleJson(RunCliNoInject("click", "--name", "ModalOkButton", "--after", "none")),
+			"click",
+			"ModalOkButton",
+			"none");
+		using (var modalAccepted = AssertSingleJson(RunCliNoInject("wait", "--name", "StatusLabel", "--prop", "Text=ModalDialog accepted: cli modal", "--interval-ms", "50")))
+			AssertWaitMatched(modalAccepted);
+
+		var filePath = Path.GetTempFileName();
+		try
+		{
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("click", "--name", "OpenFileDialogButton", "--after", "none")),
+				"click",
+				"OpenFileDialogButton",
+				"none");
+
+			var dialogId = WaitSingleTargetId("--type", "Dialog", "--contains", "Text=WpfPilot WinForms Open File");
+			Assert.That(dialogId, Does.StartWith("hwnd-"));
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("set", "--target-id", dialogId, "--property", "FileName", "--value", filePath, "--after", "none")),
+				"set",
+				null,
+				"none");
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("invoke", "--target-id", dialogId, "--operation", "AcceptDialog", "--after", "none")),
+				"invoke",
+				null,
+				"none");
+			using (var opened = AssertSingleJson(RunCliNoInject("wait", "--name", "StatusLabel", "--prop", $"Text=Opened file: {Path.GetFileName(filePath)}", "--interval-ms", "50")))
+				AssertWaitMatched(opened);
+
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("click", "--name", "OpenFileDialogButton", "--after", "none")),
+				"click",
+				"OpenFileDialogButton",
+				"none");
+			var cancelDialogId = WaitSingleTargetId("--type", "Dialog", "--contains", "Text=WpfPilot WinForms Open File");
+			AssertActionResult(
+				AssertSingleJson(RunCliNoInject("invoke", "--target-id", cancelDialogId, "--operation", "CancelDialog", "--after", "none")),
+				"invoke",
+				null,
+				"none");
+			using var canceled = AssertSingleJson(RunCliNoInject("wait", "--name", "StatusLabel", "--prop", "Text=Open file dialog canceled.", "--interval-ms", "50"));
+			AssertWaitMatched(canceled);
+		}
+		finally
+		{
+			File.Delete(filePath);
+		}
+
+		AssertPipeIdle(minimumCommandsHandled: 20);
+		AssertTargetSurvived();
+	}
+
+	[Test]
 	public void ScreenshotScenariosAgainstExampleApp()
 	{
 		PrimePipe();
@@ -499,6 +693,35 @@ public sealed class RealCliEndToEndTests
 		return matches[0].GetProperty("targetId").GetString()!;
 	}
 
+	private string FindSingleTargetId(params string[] findArgs)
+	{
+		var args = new List<string> { "find" };
+		args.AddRange(findArgs);
+		args.Add("--limit");
+		args.Add("1");
+		args.Add("--require-match");
+
+		using var result = AssertSingleJson(RunCliNoInject(args.ToArray()));
+		var matches = result.RootElement.GetProperty("data").GetProperty("matches").EnumerateArray().ToArray();
+		Assert.AreEqual(1, matches.Length, $"Expected exactly one match for `{string.Join(" ", findArgs)}`.");
+		return matches[0].GetProperty("targetId").GetString()!;
+	}
+
+	private string WaitSingleTargetId(params string[] waitArgs)
+	{
+		var args = new List<string> { "wait" };
+		args.AddRange(waitArgs);
+		args.Add("--interval-ms");
+		args.Add("50");
+		args.Add("--require-match");
+
+		using var result = AssertSingleJson(RunCliNoInject(args.ToArray()));
+		AssertWaitMatched(result);
+		var matches = result.RootElement.GetProperty("data").GetProperty("matches").EnumerateArray().ToArray();
+		Assert.AreEqual(1, matches.Length, $"Expected exactly one match for `{string.Join(" ", waitArgs)}`.");
+		return matches[0].GetProperty("targetId").GetString()!;
+	}
+
 	private void AssertPipeIdle(int minimumCommandsHandled)
 	{
 		using var status = AssertSingleJson(RunCliNoInject("pipe", "status"));
@@ -524,6 +747,18 @@ public sealed class RealCliEndToEndTests
 		Assert.AreEqual(after, data.GetProperty("after").GetString());
 		if (expectedName is not null)
 			Assert.AreEqual(expectedName, data.GetProperty("resolvedTarget").GetProperty("properties").GetProperty("Name").GetString());
+	}
+
+	private static void AssertScreenshotData(JsonDocument json, string expectedFormat, string? expectedTargetId = null)
+	{
+		var data = json.RootElement.GetProperty("data");
+		Assert.AreEqual(expectedFormat, data.GetProperty("format").GetString());
+		if (expectedTargetId is not null)
+			Assert.AreEqual(expectedTargetId, data.GetProperty("targetId").GetString());
+		Assert.Greater(data.GetProperty("byteCount").GetInt32(), 0);
+		Assert.Greater(data.GetProperty("width").GetInt32(), 0);
+		Assert.Greater(data.GetProperty("height").GetInt32(), 0);
+		Assert.IsNotEmpty(data.GetProperty("base64").GetString());
 	}
 
 	private static void AssertWaitMatched(JsonDocument json)
@@ -833,6 +1068,20 @@ public sealed class RealCliEndToEndTests
 			Path.Combine(root, "WpfPilot.ExampleApp", "bin", "x64", "Release", "net8.0-windows", "WpfPilot.ExampleApp.exe"),
 			Path.Combine(root, "WpfPilot.ExampleApp", "bin", "x86", "Release", "net8.0-windows", "WpfPilot.ExampleApp.exe"),
 			Path.Combine(root, "WpfPilot.ExampleApp", "bin", "x86", "Debug", "net8.0-windows", "WpfPilot.ExampleApp.exe"),
+		};
+
+		return candidates.FirstOrDefault(File.Exists);
+	}
+
+	private static string? ResolveWinFormsExampleAppPath()
+	{
+		var root = FindRepoRoot();
+		var candidates = new[]
+		{
+			Path.Combine(root, "WpfPilot.WinFormsExampleApp", "bin", "x64", "Debug", "net8.0-windows", "WpfPilot.WinFormsExampleApp.exe"),
+			Path.Combine(root, "WpfPilot.WinFormsExampleApp", "bin", "x64", "Release", "net8.0-windows", "WpfPilot.WinFormsExampleApp.exe"),
+			Path.Combine(root, "WpfPilot.WinFormsExampleApp", "bin", "x86", "Release", "net8.0-windows", "WpfPilot.WinFormsExampleApp.exe"),
+			Path.Combine(root, "WpfPilot.WinFormsExampleApp", "bin", "x86", "Debug", "net8.0-windows", "WpfPilot.WinFormsExampleApp.exe"),
 		};
 
 		return candidates.FirstOrDefault(File.Exists);
