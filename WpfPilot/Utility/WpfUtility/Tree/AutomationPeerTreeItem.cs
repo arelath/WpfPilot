@@ -1,18 +1,12 @@
-﻿namespace WpfPilot.Utility.WpfUtility.Tree;
+namespace WpfPilot.Utility.WpfUtility.Tree;
 
-using System;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Media;
-using WpfPilot.Utility.WpfUtility.Diagnostics;
-using WpfPilot.Utility.WpfUtility.Diagnostics.Providers;
 using WpfPilot.Utility.WpfUtility.SelectionHighlight;
 
 internal class AutomationPeerTreeItem : TreeItem
 {
-	private IDisposable? selectionHighlight;
-	private DiagnosticItem? missingAdornerLayerDiagnosticItem;
-
 	public AutomationPeerTreeItem(AutomationPeer target, TreeItem? parent, TreeService treeService)
 		: base(target, parent, treeService)
 	{
@@ -28,7 +22,7 @@ internal class AutomationPeerTreeItem : TreeItem
 	{
 		if (this.Visual is not null)
 		{
-			// We just want to include the owner as a tree item, but not it's children
+			// We just want to include the owner as a tree item, but not its children.
 			this.AddChild(this.TreeService.Construct(this.Visual, this, omitChildren: true));
 		}
 
@@ -45,36 +39,7 @@ internal class AutomationPeerTreeItem : TreeItem
 
 	protected override void OnIsSelectedChanged()
 	{
-		// Add adorners for the visual this is representing.
-		if (this.Target is DependencyObject dependencyObject)
-		{
-			if (this.IsSelected && this.selectionHighlight is null)
-			{
-				UIHighlight.Select(dependencyObject);
-
-				if (this.selectionHighlight is null
-					&& this.missingAdornerLayerDiagnosticItem is null
-					&& this.Target is not Window)
-				{
-					this.missingAdornerLayerDiagnosticItem = new DiagnosticItem(MissingAdornerLayerDiagnosticProvider.Instance, area: DiagnosticArea.Highlight, level: DiagnosticLevel.Critical)
-					{
-						TreeItem = this,
-						Dispatcher = dependencyObject.Dispatcher,
-						SourceObject = dependencyObject
-					};
-					this.TreeService.DiagnosticContext.DiagnosticItems.Add(this.missingAdornerLayerDiagnosticItem);
-				}
-			}
-			else
-			{
-				if (this.missingAdornerLayerDiagnosticItem is not null)
-				{
-					this.TreeService.DiagnosticContext.DiagnosticItems.Remove(this.missingAdornerLayerDiagnosticItem);
-				}
-
-				this.selectionHighlight?.Dispose();
-				this.selectionHighlight = null;
-			}
-		}
+		if (this.IsSelected && this.Visual is DependencyObject dependencyObject)
+			UIHighlight.Select(dependencyObject);
 	}
 }

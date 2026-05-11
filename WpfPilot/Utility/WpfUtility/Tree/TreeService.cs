@@ -15,7 +15,6 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using WpfPilot.Interop;
 using WpfPilot.Utility.WpfUtility;
-using WpfPilot.Utility.WpfUtility.Diagnostics;
 using WpfPilot.Utility.WpfUtility.Helpers;
 
 internal sealed class TreeService : IDisposable, INotifyPropertyChanged
@@ -27,7 +26,6 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 
 	public TreeService(HashSet<string> propNames)
 	{
-		this.DiagnosticContext = new DiagnosticContext(this);
 		this.propNames = propNames;
 		this.visitedTargets = new HashSet<Guid>();
 		this.AllNodes = new List<Dictionary<string, object?>>(propNames.Count > 0 ? 1_000 : 0);
@@ -48,8 +46,6 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 			this.OnPropertyChanged();
 		}
 	}
-
-	public DiagnosticContext DiagnosticContext { get; }
 
 	public IEnumerable GetChildren(TreeItem treeItem)
 	{
@@ -101,7 +97,7 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 			visitedTargets.Add(treeItem.Target.GetRefId());
 
 			var propertyDict = new Dictionary<string, object>();
-			var properties = PropInfo.GetProperties(treeItem.Target, propNames);
+			var properties = PropInfo.GetSnapshotProperties(treeItem.Target, propNames);
 
 			// Maintainers note: When changing any of these values, consider adding a converter for the string representation in `RemoteCommands.SetPropertyCommand`.
 			// The above allows devs to more intuitively set these values in the test suite. Eg `element["FontWeight"] = "Light";`
@@ -182,7 +178,6 @@ internal sealed class TreeService : IDisposable, INotifyPropertyChanged
 
 	public void Dispose()
 	{
-		this.DiagnosticContext.Dispose();
 	}
 
 	public event PropertyChangedEventHandler? PropertyChanged;

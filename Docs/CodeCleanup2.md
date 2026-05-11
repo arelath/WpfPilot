@@ -11,6 +11,10 @@ WpfPilot is an automation framework that takes point-in-time snapshots.
 * **Rewrite** property extraction in `TreeService.Construct`. Instead of instantiating `PropInfo` objects that hook into WPF bindings, use standard reflection (`TypeDescriptor.GetProperties` or `PropertyInfo.GetValue`) to read the properties safely once per snapshot.
 * **Remove** `PropInfo.cs` entirely (or strip it down to just the static reflection helper methods).
 
+**Status:** Implemented.
+
+The Snoop diagnostics folder is removed, and `TreeService` no longer owns a `DiagnosticContext`. Snapshot property extraction now uses one-shot `TypeDescriptor`/dependency-property reads through a stripped-down static `PropInfo` helper, so requested properties are captured without creating WPF `Binding`s, `DependencyObject` wrappers, or `DispatcherTimer`s.
+
 ### 2. Streamline IPC Serialization (Performance & Allocations)
 **Problem:** The Named Pipe IPC mechanism uses `MessagePacker`, which serializes objects to JSON, compresses them with `DeflateStream`, converts the compressed bytes to a Base64 string, and writes the string to the pipe using a newline `\n` delimiter. Base64 encoding inflates the payload size by 33% and creates massive, unnecessary string allocations on the LOH (Large Object Heap) for visual tree snapshots.
 

@@ -12,7 +12,6 @@ internal sealed class SystemResourcesTreeItem : TreeItem
 	public SystemResourcesTreeItem(TreeItem? parent, TreeService treeService)
 		: base("System resources", parent, treeService)
 	{
-		this.ShouldBeAnalyzed = false;
 	}
 
 	public override string DisplayName => "System resources";

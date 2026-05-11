@@ -5,15 +5,10 @@
 
 namespace WpfPilot.Utility.WpfUtility.Tree;
 
-using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Windows;
-using System.Windows.Data;
 using System.Windows.Media;
 using WpfPilot.Utility.WpfUtility;
-using WpfPilot.Utility.WpfUtility.Diagnostics;
-using WpfPilot.Utility.WpfUtility.Diagnostics.Providers;
 using WpfPilot.Utility.WpfUtility.Helpers;
 using WpfPilot.Utility.WpfUtility.SelectionHighlight;
 
@@ -22,11 +17,6 @@ using WpfPilot.Utility.WpfUtility.SelectionHighlight;
 /// </summary>
 internal class DependencyObjectTreeItem : ResourceContainerTreeItem
 {
-	private static readonly Attribute[] propertyFilterAttributes = { new PropertyFilterAttribute(PropertyFilterOptions.All) };
-
-	private IDisposable? selectionHighlight;
-	private DiagnosticItem? missingAdornerLayerDiagnosticItem;
-
 	public DependencyObjectTreeItem(DependencyObject target, TreeItem? parent, TreeService treeService)
 		: base(target, parent, treeService)
 	{
@@ -37,37 +27,6 @@ internal class DependencyObjectTreeItem : ResourceContainerTreeItem
 	public DependencyObject DependencyObject { get; }
 
 	public Visual? Visual { get; }
-
-	public override bool HasBindingError
-	{
-		get
-		{
-			var propertyDescriptors = TypeDescriptor.GetProperties(this.DependencyObject, propertyFilterAttributes);
-
-			foreach (PropertyDescriptor? property in propertyDescriptors)
-			{
-				if (property is null)
-				{
-					continue;
-				}
-
-				var dpd = DependencyPropertyDescriptor.FromProperty(property);
-				if (dpd is null)
-				{
-					continue;
-				}
-
-				var expression = BindingOperations.GetBindingExpressionBase(this.DependencyObject, dpd.DependencyProperty);
-				if (expression is not null
-					&& (expression.HasError || expression.Status != BindingStatus.Active))
-				{
-					return true;
-				}
-			}
-
-			return false;
-		}
-	}
 
 	public override Visual? MainVisual => this.Visual;
 
@@ -148,39 +107,8 @@ internal class DependencyObjectTreeItem : ResourceContainerTreeItem
 
 	protected override void OnIsSelectedChanged()
 	{
-		// Add adorner for the visual this is representing.
-		if (this.Target is DependencyObject dependencyObject)
-		{
-			if (this.IsSelected
-				&& this.selectionHighlight is null)
-			{
-				UIHighlight.Select(dependencyObject);
-
-				if (this.selectionHighlight is null
-					&& this.missingAdornerLayerDiagnosticItem is null
-					&& this.Target is not Window)
-				{
-					this.missingAdornerLayerDiagnosticItem = new DiagnosticItem(MissingAdornerLayerDiagnosticProvider.Instance, area: DiagnosticArea.Highlight, level: DiagnosticLevel.Critical)
-					{
-						TreeItem = this,
-						Dispatcher = dependencyObject.Dispatcher,
-						SourceObject = dependencyObject
-					};
-					this.TreeService.DiagnosticContext.DiagnosticItems.Add(this.missingAdornerLayerDiagnosticItem);
-				}
-			}
-			else
-			{
-				if (this.missingAdornerLayerDiagnosticItem is not null)
-				{
-					this.TreeService.DiagnosticContext.DiagnosticItems.Remove(this.missingAdornerLayerDiagnosticItem);
-				}
-
-				this.missingAdornerLayerDiagnosticItem = null;
-				this.selectionHighlight?.Dispose();
-				this.selectionHighlight = null;
-			}
-		}
+		if (this.IsSelected && this.Target is DependencyObject dependencyObject)
+			UIHighlight.Select(dependencyObject);
 	}
 
 	protected override void ReloadCore()

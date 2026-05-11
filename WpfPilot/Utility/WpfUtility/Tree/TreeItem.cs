@@ -63,8 +63,6 @@ internal class TreeItem : INotifyPropertyChanged, IDisposable
 	/// </summary>
 	public int Depth { get; }
 
-	public bool ShouldBeAnalyzed { get; protected set; } = true;
-
 	public string Name
 	{
 		get => this.name;
@@ -141,11 +139,6 @@ internal class TreeItem : INotifyPropertyChanged, IDisposable
 	public virtual Brush TreeBackgroundBrush => new SolidColorBrush(Color.FromArgb(255, 240, 240, 240));
 
 	public virtual Brush? VisualBrush => null;
-
-	/// <summary>
-	/// Checks to see if any property on this element has a binding error.
-	/// </summary>
-	public virtual bool HasBindingError => false;
 
 	public bool OmitChildren { get; set; }
 
@@ -315,14 +308,6 @@ internal class TreeItem : INotifyPropertyChanged, IDisposable
 
 	public void Dispose()
 	{
-		if (this.Parent is null)
-		{
-			// We clear all diagnostic items here for performance reasons if this is the root node
-			this.TreeService.DiagnosticContext.DiagnosticItems.Clear();
-		}
-
-		this.TreeService.DiagnosticContext.TreeItemDisposed(this);
-
 		foreach (var treeItem in this.Children)
 		{
 			treeItem.Dispose();
