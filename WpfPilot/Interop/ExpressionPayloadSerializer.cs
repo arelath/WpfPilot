@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Threading.Tasks;
 using Serialize.Linq.Factories;
 using Serialize.Linq.Interfaces;
 using Serialize.Linq.Serializers;
@@ -25,7 +26,9 @@ internal sealed class ExpressionPayloadSerializer : IExpressionPayloadSerializer
 
 	public string Serialize(LambdaExpression expression)
 	{
-		SyncOverAsyncGuard.ThrowIfUnsafe(expression);
+		if (!ExpressionPayloadOptions.AllowUnsafeSyncOverAsync)
+			SyncOverAsyncGuard.ThrowIfUnsafe(expression);
+
 		var serializableExpression = (LambdaExpression) new EnumConstantRewriter().Visit(expression)!;
 		return Serializer.SerializeText(serializableExpression);
 	}
@@ -49,8 +52,7 @@ internal sealed class ExpressionPayloadSerializer : IExpressionPayloadSerializer
 
 		protected override Expression VisitMember(MemberExpression node)
 		{
-			var isTaskResult = node.Expression?.Type.Name.StartsWith("Task", StringComparison.Ordinal) ?? false;
-			if (isTaskResult && node.Member.Name == "Result")
+			if (node.Member.Name == "Result" && IsTaskType(node.Expression?.Type))
 			{
 				throw new InvalidOperationException(@"Task.Result will cause a deadlock.
 Use the async version of the given method.
@@ -62,15 +64,14 @@ EG Invoke(() => FooAsync().Result) -> InvokeAsync(() => FooAsync())");
 
 		protected override Expression VisitMethodCall(MethodCallExpression node)
 		{
-			var isTaskDeclaringType = node.Method.DeclaringType?.Name.StartsWith("Task", StringComparison.Ordinal) ?? false;
-			if (node.Method.Name == "GetAwaiter" && isTaskDeclaringType)
+			if (node.Method.Name == "GetAwaiter" && IsTaskType(node.Method.DeclaringType))
 			{
 				throw new InvalidOperationException(@"GetAwaiter() will cause a deadlock.
 Use the async version of the given method.
 EG Invoke(() => FooAsync().GetAwaiter().GetResult()) -> InvokeAsync(() => FooAsync())");
 			}
 
-			if (node.Method.Name == "Wait" && isTaskDeclaringType)
+			if (node.Method.Name == "Wait" && IsTaskType(node.Method.DeclaringType))
 			{
 				throw new InvalidOperationException(@"Wait() will cause a deadlock.
 Use the async version of the given method.
@@ -79,6 +80,9 @@ EG Invoke(() => FooAsync().Wait()) -> InvokeAsync(() => FooAsync())");
 
 			return base.VisitMethodCall(node);
 		}
+
+		private static bool IsTaskType(Type? type) =>
+			type is not null && typeof(Task).IsAssignableFrom(type);
 	}
 
 	private sealed class EnumConstantRewriter : ExpressionVisitor

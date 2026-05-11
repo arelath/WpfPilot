@@ -81,6 +81,37 @@ public sealed class ArgsMapperTests
 		});
 	}
 
+	[Test]
+	public void DoesNotFlagTaskLikeTypes()
+	{
+		Assert.DoesNotThrow(() =>
+		{
+			Serialize(Eval.SerializeCode(() => new TaskLikeType().GetAwaiter()));
+			Serialize(Eval.SerializeCode(() => new TaskLikeType().Wait()));
+			Serialize(Eval.SerializeCode(() => new TaskLikeType().Result));
+		});
+	}
+
+	[Test]
+	public void CanBypassSyncOverAsyncGuard()
+	{
+		try
+		{
+			ExpressionPayloadOptions.AllowUnsafeSyncOverAsync = true;
+
+			Assert.DoesNotThrow(() =>
+			{
+				Serialize(Eval.SerializeCode(() => SampleAsync().GetAwaiter()));
+				Serialize(Eval.SerializeCode(() => SampleAsync().Wait()));
+				Serialize(Eval.SerializeCode(() => SampleAsync().Result));
+			});
+		}
+		finally
+		{
+			ExpressionPayloadOptions.AllowUnsafeSyncOverAsync = false;
+		}
+	}
+
 	public static void Noop()
 	{
 	}
@@ -89,6 +120,17 @@ public sealed class ArgsMapperTests
 	{
 		await Task.Delay(100);
 		return 0;
+	}
+
+	private sealed class TaskLikeType
+	{
+		public int Result => 1;
+
+		public int GetAwaiter() => 2;
+
+		public void Wait()
+		{
+		}
 	}
 
 	private static dynamic? Serialize(dynamic? obj)

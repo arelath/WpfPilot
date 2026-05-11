@@ -15,6 +15,16 @@ internal static class CommandValueReader
 		return MessagePacker.ConvertTo<T>(commandValue);
 	}
 
+	public static object Read(Type requestType, object commandValue)
+	{
+		_ = requestType ?? throw new ArgumentNullException(nameof(requestType));
+
+		var method = typeof(MessagePacker).GetMethod(nameof(MessagePacker.ConvertTo)) ??
+			throw new MissingMethodException(typeof(MessagePacker).FullName, nameof(MessagePacker.ConvertTo));
+		return method.MakeGenericMethod(requestType).Invoke(null, new[] { commandValue }) ??
+			throw new InvalidOperationException($"Failed to deserialize command value as {requestType}.");
+	}
+
 	public static object? GetValue(object commandValue, string name)
 	{
 		_ = name ?? throw new ArgumentNullException(nameof(name));
